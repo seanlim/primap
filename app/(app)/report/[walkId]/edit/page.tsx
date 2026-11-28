@@ -1,4 +1,4 @@
-import { requireSession } from '@/lib/supabase/session'
+import { requireSession, getCurrentProfile } from '@/lib/supabase/session'
 import { redirect, notFound } from 'next/navigation'
 import { ObservationFormClient } from './observation-form-client'
 import { getSlotMembersWithAttendance } from '@/lib/report-slot-data'
@@ -14,9 +14,10 @@ export default async function EditReportPage({
 }) {
   const { walkId } = await params
   const { supabase, userId } = await requireSession()
+  const { profile } = await getCurrentProfile()
 
-  // Run all queries in parallel
-  const [walkResult, membershipResult, obsResult, settingsResult] = await Promise.all([
+  // Attendance depends only on walkId/userId, so it joins the initial batch.
+  const [walkResult, membershipResult, obsResult, settingsResult, attendanceData] = await Promise.all([
     supabase
       .from('walk_slots')
       .select('*, survey_rounds(name)')
@@ -39,6 +40,7 @@ export default async function EditReportPage({
       .select('max_media_per_report')
       .limit(1)
       .single(),
+    getSlotMembersWithAttendance(supabase, walkId, userId, profile?.role),
   ])
 
   const walk = walkResult.data
@@ -55,7 +57,6 @@ export default async function EditReportPage({
     redirect(`/report/${walkId}`)
   }
 
-  const attendanceData = await getSlotMembersWithAttendance(supabase, walkId, userId)
   const canMarkAttendance = attendanceData.isAdmin
     || (attendanceData.isParticipant && hasWalkStarted(walk.walk_date, walk.start_time))
 

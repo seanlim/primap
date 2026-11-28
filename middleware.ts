@@ -5,7 +5,7 @@ import { isPublicPath } from '@/lib/auth/access-policy'
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  if (pathname === '/api/cron/reminders') {
+  if (pathname === '/api/cron/reminders' || pathname === '/api/cron/report-reminders') {
     return NextResponse.next({ request })
   }
 

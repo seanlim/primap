@@ -114,35 +114,34 @@ export default async function ReportListPage() {
     })
     .filter((id): id is string => Boolean(id))
 
-  // Both reads only depend on the membership slot ids, so they share a round trip.
-  const [submittedResult, observationsResult] = await Promise.all([
-    supabase
-      .from('observations')
-      .select(`
-        id,
-        slot_id,
-        status,
-        walk_slots (
-          id,
-          location_name,
-          walk_date,
-          start_time,
-          end_time,
-          survey_rounds (name)
-        )
-      `)
-      .in('slot_id', slotIds)
-      .eq('status', 'SUBMITTED'),
-    slotIds.length > 0
-      ? supabase
-          .from('observations')
-          .select('id, slot_id, status')
-          .in('slot_id', slotIds)
-      : Promise.resolve({ data: [] }),
-  ])
+  // One read covers both the member status map and submitted walks the user
+  // has since left: their slots' observations plus every submitted one.
+  const observationFilter = slotIds.length > 0
+    ? `slot_id.in.(${slotIds.join(',')}),status.eq.SUBMITTED`
+    : 'status.eq.SUBMITTED'
 
-  const submittedObservations = submittedResult.data || []
-  const observations = observationsResult.data || []
+  const { data: allObservations } = await supabase
+    .from('observations')
+    .select(`
+      id,
+      slot_id,
+      status,
+      walk_slots (
+        id,
+        location_name,
+        walk_date,
+        start_time,
+        end_time,
+        survey_rounds (name)
+      )
+    `)
+    .or(observationFilter)
+
+  const joinedSlotIds = new Set(slotIds)
+  const observations = (allObservations || []).filter((observation) => joinedSlotIds.has(observation.slot_id))
+  const submittedObservations = (allObservations || []).filter(
+    (observation) => observation.status === 'SUBMITTED' && !joinedSlotIds.has(observation.slot_id)
+  )
 
   const observationMap = new Map(
     (observations || []).map((observation) => [

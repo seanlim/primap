@@ -7,6 +7,19 @@ const { mockSupabase, mockRedirect, mockNotFound, mockGroupViewClient, mockGetSl
       getUser: vi.fn(),
       getClaims: vi.fn(),
     },
+    from: vi.fn(() => {
+      const query = {
+        select: vi.fn(),
+        eq: vi.fn(),
+        single: vi.fn().mockResolvedValue({
+          data: { id: 'user-1', status: 'ACTIVE', role: 'VOLUNTEER', phone_number: '+6512345678' },
+          error: null,
+        }),
+      }
+      query.select.mockReturnValue(query)
+      query.eq.mockReturnValue(query)
+      return query
+    }),
   }
   const mockRedirect = vi.fn()
   const mockNotFound = vi.fn()

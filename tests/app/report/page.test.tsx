@@ -31,6 +31,7 @@ function createQuery(result: { data?: unknown; count?: number | null; error?: { 
   const query = {
     eq: vi.fn(() => query),
     in: vi.fn(() => query),
+    or: vi.fn(() => query),
     order: vi.fn(() => query),
     then: vi.fn((resolve: (value: unknown) => unknown) =>
       Promise.resolve(resolve({
@@ -114,10 +115,6 @@ describe('ReportListPage', () => {
                 survey_rounds: { name: 'Round 0' },
               },
             },
-          ],
-        },
-        {
-          data: [
             { id: 'obs-draft', slot_id: 'slot-draft', status: 'DRAFT' },
           ],
         },

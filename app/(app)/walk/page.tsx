@@ -169,8 +169,22 @@ export default async function WalkPage({
 
   const { supabase, userId } = await requireSession()
 
-  // Open rounds and the volunteer's own memberships are independent reads.
-  const [{ data: rounds }, { data: myMemberships }] = await Promise.all([
+  // All three reads are independent: filter slots on the embedded round status
+  // instead of waiting for the round ids from a separate query.
+  let slotsQuery = supabase
+    .from('walk_slots')
+    .select('*, survey_rounds!inner(id, status), slot_memberships(id, user_id, status)', { count: 'exact' })
+    .eq('survey_rounds.status', 'OPEN')
+    .order('walk_date', { ascending: true })
+
+  if (dateFilter) {
+    slotsQuery = slotsQuery.eq('walk_date', dateFilter)
+  }
+  if (locationFilter) {
+    slotsQuery = slotsQuery.ilike('location_name', `%${locationFilter}%`)
+  }
+
+  const [{ data: rounds }, { data: myMemberships }, slotsResult] = await Promise.all([
     supabase
       .from('survey_rounds')
       .select('*')
@@ -181,31 +195,8 @@ export default async function WalkPage({
       .select('slot_id')
       .eq('user_id', userId)
       .eq('status', 'ACTIVE'),
+    slotsQuery,
   ])
-
-  // Get all slots for open rounds with filters
-  const roundIds = (rounds || []).map(r => r.id)
-
-  let slotsQuery = roundIds.length > 0
-    ? supabase
-        .from('walk_slots')
-        .select('*, slot_memberships(id, user_id, status)', { count: 'exact' })
-        .in('round_id', roundIds)
-        .order('walk_date', { ascending: true })
-    : null
-
-  if (slotsQuery) {
-    if (dateFilter) {
-      slotsQuery = slotsQuery.eq('walk_date', dateFilter)
-    }
-    if (locationFilter) {
-      slotsQuery = slotsQuery.ilike('location_name', `%${locationFilter}%`)
-    }
-  }
-
-  const slotsResult = slotsQuery
-    ? await slotsQuery
-    : { data: [], count: 0 }
 
   const roundMetaById = new Map<string, RoundMeta>(
     (rounds || []).map((round) => [

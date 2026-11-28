@@ -42,22 +42,24 @@ export default async function HomePage() {
       .gte('walk_slots.walk_date', today),
     supabase
       .from('slot_memberships')
-      .select('slot_id')
+      .select('slot_id, walk_slots!inner (observations (status))')
       .eq('user_id', userId)
       .eq('status', 'ACTIVE'),
   ])
 
   const upcomingMemberships = upcomingWalks || []
 
-  const allUserSlotIds = (allUserMemberships || []).map(m => m.slot_id)
+  // The observation statuses ride along with the membership read, so the
+  // counts don't cost a second cross-region round trip.
+  const observationStatuses = (allUserMemberships || []).flatMap(
+    (membership) => {
+      const slot = membership.walk_slots as unknown as { observations?: { status: string }[] } | null
+      return slot?.observations ?? []
+    }
+  )
 
-  const { data: observationStatuses } =  await supabase
-      .from('observations')
-      .select('status')
-      .in('slot_id', allUserSlotIds)
-
-  const draftCount = (observationStatuses || []).filter((o) => o.status === 'DRAFT').length
-  const submittedCount = (observationStatuses || []).filter((o) => o.status === 'SUBMITTED').length
+  const draftCount = observationStatuses.filter((o) => o.status === 'DRAFT').length
+  const submittedCount = observationStatuses.filter((o) => o.status === 'SUBMITTED').length
 
   const futureWalks = upcomingMemberships
     .map((membership) => {

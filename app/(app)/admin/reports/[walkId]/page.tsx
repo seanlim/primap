@@ -1,4 +1,4 @@
-import { requireSession } from '@/lib/supabase/session'
+import { requireSession, getCurrentProfile } from '@/lib/supabase/session'
 import { notFound } from 'next/navigation'
 import { GroupViewClient } from '@/app/(app)/report/[walkId]/group-view-client'
 import { getSlotReportViewData } from '@/lib/report-slot-data'
@@ -12,8 +12,9 @@ export default async function AdminWalkReportPage({
 }) {
   const { walkId } = await params
   const { supabase, userId } = await requireSession()
+  const { profile } = await getCurrentProfile()
 
-  const viewData = await getSlotReportViewData(supabase, walkId, userId)
+  const viewData = await getSlotReportViewData(supabase, walkId, userId, profile?.role)
   if (!viewData) notFound()
 
   return (

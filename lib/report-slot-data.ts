@@ -126,8 +126,11 @@ function mergeMembers(
 export async function getSlotMembersWithAttendance(
   supabase: SupabaseClient<Database>,
   slotId: string,
-  currentUserId: string
+  currentUserId: string,
+  currentUserRole?: string | null
 ): Promise<SlotMembersWithAttendance> {
+  // Callers in RSC pages already have the layout's cached profile; passing the
+  // role avoids a duplicate profiles read on every report navigation.
   const [membersResult, attendanceResult, profileResult, slotResult] = await Promise.all([
     supabase
       .from('slot_memberships')
@@ -138,11 +141,13 @@ export async function getSlotMembersWithAttendance(
       .from('slot_attendance')
       .select('user_id, status, marked_at, guardian_present')
       .eq('slot_id', slotId),
-    supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', currentUserId)
-      .single(),
+    currentUserRole === undefined
+      ? supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', currentUserId)
+          .single()
+      : Promise.resolve({ data: { role: currentUserRole } }),
     supabase
       .from('walk_slots')
       .select('survey_rounds(start_date)')
@@ -170,7 +175,8 @@ export async function getSlotMembersWithAttendance(
 export async function getSlotReportViewData(
   supabase: SupabaseClient<Database>,
   slotId: string,
-  currentUserId: string
+  currentUserId: string,
+  currentUserRole?: string | null
 ): Promise<SlotReportViewData | null> {
   const [slotResult, observationsResult, membersResult, attendanceResult, profileResult, incidentsResult] = await Promise.all([
     supabase
@@ -196,11 +202,13 @@ export async function getSlotReportViewData(
       .from('slot_attendance')
       .select('user_id, status, marked_at, guardian_present')
       .eq('slot_id', slotId),
-    supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', currentUserId)
-      .single(),
+    currentUserRole === undefined
+      ? supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', currentUserId)
+          .single()
+      : Promise.resolve({ data: { role: currentUserRole } }),
     supabase
       .from('incidents')
       // Narrow to exactly the columns the volunteer/admin views need.

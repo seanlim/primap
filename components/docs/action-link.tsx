@@ -1,16 +1,26 @@
 import Link from 'next/link'
-import { ClipboardList, Footprints } from 'lucide-react'
+import { ClipboardList, Footprints, Home, LifeBuoy, User, type LucideIcon } from 'lucide-react'
+
+type ActionIcon = 'walk' | 'report' | 'profile' | 'home' | 'help'
+
+const icons: Record<ActionIcon, LucideIcon> = {
+  walk: Footprints,
+  report: ClipboardList,
+  profile: User,
+  home: Home,
+  help: LifeBuoy,
+}
 
 export function ActionLink({
   href,
-  icon,
+  icon = 'walk',
   children,
 }: {
   href: string
-  icon?: 'walk' | 'report'
+  icon?: ActionIcon
   children: React.ReactNode
 }) {
-  const Icon = icon === 'report' ? ClipboardList : Footprints
+  const Icon = icons[icon]
   return (
     <Link
       href={href}

@@ -1,92 +1,315 @@
 import { Callout } from '@/components/docs/callout'
-import { ActionLink, StatusPill } from '@/components/docs/action-link'
+import { ActionLink } from '@/components/docs/action-link'
 import { Faq } from '@/components/docs/faq'
 
 export const chapters = [
   {
-    title: 'Getting started',
-    sections: ['1. Join a walk', '2. Attend the walk', '3. Submit the report'],
+    title: 'Before you start',
+    sections: ['Create your account', 'Wait for approval', 'Complete your profile', 'Under 18? Add a guardian'],
   },
-  { title: 'More help' },
+  {
+    title: 'Find and join a walk',
+    sections: ['Browse walks', 'Join a walk', 'Cancel a walk', 'Reminders and deadlines'],
+  },
+  {
+    title: 'Prepare for the walk',
+    sections: ['What to bring', 'Working offline'],
+  },
+  {
+    title: 'Find your report',
+    sections: ['Open the group report', 'One report, one group'],
+  },
+  {
+    title: 'Fill in the report',
+    sections: ['Completion status', 'Add a sighting', 'No sighting?', 'Photos', 'Report an incident'],
+  },
+  {
+    title: 'Save, sync and submit',
+    sections: ['Save and autosave', 'Offline rules', 'Submit'],
+  },
+  {
+    title: 'After the walk',
+    sections: ['Mark attendance', 'Where things live'],
+  },
+  {
+    title: 'Quick reference',
+    sections: ['Statuses', 'Species', 'Incident types', 'Media limits'],
+  },
+  { title: 'Troubleshooting' },
   { title: 'Still need help?' },
 ]
 
-## Getting started
+## Find and join a walk
 
-### 1. Join a walk
+### Browse walks
 
-Browse the walks that are currently available and open one that still has space.
+<ActionLink href="/walk" icon="walk">Walks</ActionLink>
 
-<ActionLink href="/walk">Walks</ActionLink>
+Walks are grouped by survey round, and the round you're in is marked **Current Round**. Only **OPEN** rounds appear. Use the **Date**, **Availability** (All / Open Only / Full Only) and **Location** filters to narrow the list. Each walk shows its location, date, time and how many of the volunteer places are taken. A walk slot takes up to 3 volunteers.
 
-If you need to cancel, cancel as early as possible so another volunteer can take the place.
+<Figure src="/guide/walks-list.webp" alt="Walks list with date, availability and location filters, the Current Round badge and walk cards" caption="Walks are grouped by survey round; use the filters at the top to narrow the list." />
 
-<Callout variant="info" title="Under 18? Your guardian needs to be added first">
-  If you are a minor for the survey round, the join button is replaced with an
-  **Add guardian details to join** button. Enter your guardian's name, email and phone
-  number, and confirm that this guardian will accompany you on walks in this round.
-  Once the details are saved you can join walks like everyone else.
-</Callout>
+### Join a walk
 
-<Callout variant="warning" title="Some rounds also need guardian workshop confirmation">
-  If the round requires a guardian workshop, your guardian must attend it first. An admin
-  confirms the attendance, and only then can you join walks in that round. You can still
-  add or update your guardian details while you wait.
-</Callout>
+1. Open a walk and tap **Join Walk** (or **Add guardian details to join** if you're a minor).
+2. You'll see **You're signed up for this walk**.
 
-### 2. Attend the walk
+<Figure src="/guide/walk-join.webp" alt="Walk detail page with a green Join Walk button and the group members list" caption="Open a walk and tap Join Walk. The page also lists the other volunteers in your group." />
 
-Before heading out, bring enough water for the walk, and wear long pants and covered shoes
-suitable for the field survey.
+You can't join after the walk has started, once the round is closed, or when the walk is full. The exact blocked states are **Round Closed**, **Walk Started** and **Walk Full**.
 
-Your guardian comes along on the walk. Guardians receive the same reminder email as you,
-and the walk leader records their presence when marking attendance.
+### Cancel a walk
+
+Cancel as early as possible so another volunteer can take your place. Open the walk and tap **Cancel Participation**.
+
+<Figure src="/guide/walk-joined.webp" alt="Joined walk page showing the confirmation banner and Cancel Participation button" caption="After joining, the walk page shows a confirmation banner and a Cancel Participation button." />
+
+- Before the reminder emails go out, other group members are simply told you've cancelled.
+- After reminders go out, it's a **late cancellation**. You must give a **Reason for late cancellation** (up to 1000 characters), and other members are emailed.
+- After you submit the report, **You can't cancel this walk after submitting your report.**
+
+### Reminders and deadlines
+
+- **Walk reminder:** sent weekly, by default Wednesday 1pm Singapore time, covering walks over roughly the next week. It includes the participant roster and asks you to bring your equipment and arrive on time.
+- **Guardian reminder:** guardians get their own email asking them to accompany the volunteer(s).
+- **Report reminder:** if the walk's report is still not submitted, you'll get reminders 3 and 7 days after the walk.
+
+---
+
+## Prepare for the walk
+
+### What to bring
+
+- Enough **water** for the walk.
+- **Long pants** and **covered shoes** suitable for a field survey.
+- Your equipment, and arrive on time.
+
+If something goes wrong out there — an injured animal, a conflict, damage to habitat — see [Report an incident](#report-an-incident).
+
+### Working offline
 
 <Callout variant="offline" title="Want to write your report offline during the walk?">
-  1. Browse the reports from the Reports page.
-  2. Open the walk's report and enter the editing page once. This loads the page for offline use.
+  1. Install the Primap app from your browser (Add to Home Screen).
+  2. Open the walk's report and enter the editing page **once while online**. That loads the page for offline use.
+  3. Keep that tab open — don't refresh or close it while offline.
 
   <ActionLink href="/report" icon="report">Reports</ActionLink>
 </Callout>
 
-### 3. Submit the report
+---
 
-1. **Find the report for the walk.** Open the walk report before you mark completion.
+## Find your report
 
-   <ActionLink href="/report" icon="report">Reports</ActionLink>
+### Open the group report
 
-2. **Mark completion status.** Pick one of the three statuses, and add a comment if the
-   walk was not fully completed.
+<ActionLink href="/report" icon="report">Reports</ActionLink>
 
-   <StatusPill status="COMPLETED" /> <StatusPill status="PARTIAL" /> <StatusPill status="ABORTED" />
+<Figure src="/guide/report-list.webp" alt="Reports list split into Needs Action, Submitted and Upcoming Walks sections" caption="Reports are split into Needs Action, Submitted and Upcoming Walks." />
 
-3. **Add sighting.** Record sightings of primates or other animals. Mark the GPS
-   coordinates on the map or use the coordinates extracted from your media, and add
-   photos or video of the sighted primates.
+Open the walk from Reports (or from **Next Walk** on Home). The page shows the shared observation, attendance and any incidents. Tap **Edit** to open the form.
 
-4. **Add additional notes.** Demographics, behaviour, or anything else useful for the report.
+<Figure src="/guide/group-report.webp" alt="Group walk report showing the shared observation, completion status, outcome and sightings" caption="The walk report shows the shared observation, its completion status, outcome and sightings." />
 
-<Callout variant="danger" title="Seen an incident?">
-  Report it separately in the incident section.
-</Callout>
+### One report, one group
+
+There is one observation per walk. Everyone in the group works on the same draft: any active member can edit and submit it. Once submitted, the report locks for everyone and the group is emailed.
 
 ---
 
-## More help
+## Fill in the report
 
-<Faq question="How do I submit a report with no sighting?">
-  Do not add a sighting. Complete the report fields and submit with the walk details and GPS.
+### Completion status
+
+Pick the one that matches your walk:
+
+1. **Completed** — the walk went as planned.
+2. **Partial** — the walk was cut short. Add a comment explaining why.
+3. **Aborted** — the walk was stopped. Add a comment explaining why.
+
+<Figure src="/guide/edit-completion.webp" alt="Walk Completion step with Completed, Partial and Aborted buttons and a comment box" caption="Step 1: pick Completed, Partial or Aborted. Partial and Aborted add a comment box." />
+
+### Add a sighting
+
+1. Tap **Add Sighting** for each one. Multiple sightings are allowed.
+2. Choose a species: **Raffles' Banded Langur**, **Long-tailed Macaque**, **Dusky Langur**, or **Other (specify)**. If you choose Other, type the species name.
+3. Count is free text — `5-8` or `Unknown` are fine.
+4. Add the time. If you add a photo first, its EXIF data can fill in the time and GPS for you.
+5. Drop a **GPS** point on the map, or let the photo auto-fill it. GPS is required for every sighting.
+6. Add notes. Counts by age group and behaviour help most, e.g. `2 adults, 1 juvenile, 1 infant`.
+
+<Figure src="/guide/edit-sighting.webp" alt="Sighting card with species, count, time, GPS location, notes and photos" caption="Each sighting captures species, count, time, GPS location, notes and photos. A photo's EXIF data can fill in the time and GPS for you." />
+
+### No sighting?
+
+Don't add a sighting. You still need a **Walk Location** GPS point — a no-sighting report requires GPS, so drop a pin before you submit.
+
+<Figure src="/guide/edit-nosighting.webp" alt="Walk Location step with a map pin, shown when the report has no sightings" caption="With no sightings, the form adds a Walk Location step — a GPS point is required before you submit." />
+
+### Photos
+
+- New uploads accept **JPEG, PNG and WebP photos only**.
+- The cap is **10 files for the whole report**, shared across the observation and every sighting — not 10 per sighting.
+- For **videos** and any photos beyond the cap, email primatewatching@gmail.com.
+
+### Report an incident
+
+On the walk's report page, tap **Report Incident** (shown to walk participants). The flow has two steps:
+
+1. Choose a type and write a description. Submitting notifies the admins by email.
+2. Optionally add supporting photos. Text-only is valid — tap **Done** or **Skip** if you have nothing to attach.
+
+<ActionLink href="/report" icon="report">Reports</ActionLink>
+
+---
+
+## Save, sync and submit
+
+### Save and autosave
+
+- **Save Draft** writes locally first, then to the server when you're online.
+- The form also autosaves shortly after you stop typing. You'll see **Synced** once the server has your changes, or **Saved locally** when you're offline.
+- If you try to leave with unsaved changes, the app asks: "Leave without saving your latest report changes?"
+- If the same report was edited elsewhere, you'll see **"This report was edited on another device while you were offline."** Choose **Keep my local changes** or **Use server version**.
+
+### Offline rules
+
+1. Open the edit page once while online, before you lose signal.
+2. Photos queue on your device with a **Queued** badge and upload when you reconnect.
+3. **Submit Report** is disabled while offline.
+4. Attendance toggles are disabled while offline.
+5. Changes sync on reconnect. Don't refresh or close the tab while offline.
+
+<Figure src="/guide/offline-report.webp" alt="Report form showing the offline warning banner, disabled Submit button and disabled attendance controls" caption="Offline, the form shows a warning, Submit is disabled, and changes are saved locally until you reconnect." />
+
+### Submit
+
+1. Check the completion status and sightings (or the Walk Location GPS if there was no sighting).
+2. Tap **Submit Report**, then **Submit** in the confirmation dialog.
+3. Submission is irreversible in the app: the report locks for the whole group and everyone is emailed.
+
+<Figure src="/guide/edit-submit.webp" alt="Bottom of the report form with Save Draft and Submit Report buttons" caption="Save Draft and Submit Report sit at the bottom of the form." />
+
+---
+
+## After the walk
+
+### Mark attendance
+
+Once the walk has started, any active group member can mark attendance for everyone on the report's **Attendance** card. Everyone defaults to **Present** — uncheck anyone who didn't attend. For minor volunteers, record **Guardian accompaniment** too. The card stays editable after submission, so corrections can still be made (admins can also edit reports at `/admin/reports`).
+
+<Figure src="/guide/attendance.webp" alt="Attendance card with volunteers marked Present and the Report Incident button below" caption="The Attendance card defaults everyone to Present; uncheck anyone who didn't attend. The Report Incident button is at the bottom of the page." />
+
+### Where things live
+
+- **Profile → Contact Details:** your name, phone number and birth month/year.
+- **Profile → My Progress:** submitted reports against the required walks per round (default 4), plus walks joined, walks attended and drafts.
+- **Profile → My Sighting Map:** coordinates from your submitted reports.
+- **Profile → Walk History:** each walk with its attendance and report status.
+- **Home:** your next walk, plus your draft and submitted counts.
+
+<Figure src="/guide/profile-progress.webp" alt="Profile My Progress section with a progress ring and walks joined, submitted and attended counts" caption="Profile → My Progress shows your submitted reports against the round target." />
+
+---
+
+## Quick reference
+
+### Statuses
+
+<table>
+  <thead><tr><th>Status</th><th>What it means</th></tr></thead>
+  <tbody>
+    <tr><td>Completed</td><td>Walk finished as planned. No comment needed.</td></tr>
+    <tr><td>Partial</td><td>Walk cut short; add a comment explaining why.</td></tr>
+    <tr><td>Aborted</td><td>Walk stopped; add a comment explaining why.</td></tr>
+  </tbody>
+</table>
+
+### Species
+
+<table>
+  <thead><tr><th>Species</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>Raffles' Banded Langur</td><td>Pick from the dropdown.</td></tr>
+    <tr><td>Long-tailed Macaque</td><td>Pick from the dropdown.</td></tr>
+    <tr><td>Dusky Langur</td><td>Pick from the dropdown.</td></tr>
+    <tr><td>Other (specify)</td><td>You must type the species name.</td></tr>
+  </tbody>
+</table>
+
+### Incident types
+
+<table>
+  <thead><tr><th>Type</th><th>When to use</th></tr></thead>
+  <tbody>
+    <tr><td>Injured Animal</td><td>An animal is hurt.</td></tr>
+    <tr><td>Dead Animal</td><td>A dead animal is found.</td></tr>
+    <tr><td>Human-Wildlife Conflict</td><td>People and wildlife came into conflict.</td></tr>
+    <tr><td>Habitat Damage</td><td>Damage to the habitat.</td></tr>
+    <tr><td>Other</td><td>Anything else — describe it.</td></tr>
+  </tbody>
+</table>
+
+### Media limits
+
+<table>
+  <thead><tr><th>Item</th><th>Rule</th></tr></thead>
+  <tbody>
+    <tr><td>Accepted files</td><td>JPEG, PNG and WebP photos only</td></tr>
+    <tr><td>Cap</td><td>10 files per report, shared across all sightings and the observation</td></tr>
+    <tr><td>Videos / extra photos</td><td>Email primatewatching@gmail.com</td></tr>
+  </tbody>
+</table>
+
+---
+
+## Troubleshooting
+
+<Figure src="/guide/join-blocked.webp" alt="Walk detail page with a disabled Walk Started button and an explanation" caption="A disabled button like Walk Started tells you why you can't join. The other blocked states are Round Closed and Walk Full." />
+
+<Faq question="Why is my account pending or blocked?">
+  New accounts wait for admin approval. Use **Check Status** on the **Pending Approval** page once you've confirmed your email. **Account Blocked** means the account was rejected or disabled — email primatewatching@gmail.com if you think that's wrong.
+</Faq>
+
+<Faq question="Why can't I join a walk?">
+  Even after approval, joining needs a phone number and birth month/year in [Profile](/profile). You'll see "Add a phone number to your profile before joining a walk." or "Add your birth month and year to your profile before joining a walk."
+</Faq>
+
+<Faq question="I'm under 18 — why can't I join?">
+  You need guardian details saved for the round, with the accompaniment confirmation ticked: "Add your guardian details for this survey round before joining a walk." If the round requires a workshop, an admin must confirm it first: "Your admin must confirm guardian workshop attendance before you can join a walk."
+</Faq>
+
+<Faq question="What do Round Closed, Walk Started and Walk Full mean?">
+  **Round Closed** — this survey round is no longer open for volunteer signup. **Walk Started** — the walk has already started or passed and can no longer be joined. **Walk Full** — the walk has reached its volunteer limit. Join a different walk or wait for the next round.
+</Faq>
+
+<Faq question="Why won't my photo upload?">
+  New uploads must be JPEG, PNG or WebP photos: "Unsupported media format. Use JPEG, PNG or WebP photos only." The 10-file limit is for the whole report, shared across all sightings and the observation. Email videos or extra photos to primatewatching@gmail.com.
+</Faq>
+
+<Faq question="Why is Submit Report greyed out?">
+  Submit is disabled while you're offline, while a save is in progress, or before you've picked a completion status. Reconnect (changes will show **Synced**) and pick a status.
 </Faq>
 
 <Faq question="Can I edit my submission?">
-  Submitted reports are read-only in the app. If you need a change after submitting,
-  contact an admin.
+  The submitted report locks for everyone in the group, so check it before you submit. The shared **Attendance** card stays editable afterwards, and admins can make changes at `/admin/reports`.
+</Faq>
+
+<Faq question="Why can't I cancel my walk?">
+  You can't cancel after submitting the report. After participant reminders have gone out, a cancellation is late and needs a reason (up to 1000 characters); other members are emailed either way.
+</Faq>
+
+<Faq question="How many walks do I need?">
+  The required number per round defaults to 4 and can be changed by admins. Check **Profile → My Progress** for your round's target and how many submitted reports you have.
+</Faq>
+
+<Faq question='What does "This report was edited on another device" mean?'>
+  Someone else edited the same shared report while you were offline. Choose **Keep my local changes** to overwrite the server version, or **Use server version** to discard your local edits.
 </Faq>
 
 ---
 
 ## Still need help?
 
-Ask an admin if you need help with access, reporting, or anything unexpected during a walk.
-For a more detailed guide, download the
-[beginner guide PDF](/primap_beginner_guide.pdf).
+Email **primatewatching@gmail.com** with your question. If it's about a report, include the walk location and date.
+
+For a longer walkthrough, download the [beginner guide PDF](/primap_beginner_guide.pdf). It's older than the app, so if anything there looks out of date, follow this guide.

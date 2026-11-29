@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
 import { withTimeout } from '@/lib/utils/with-timeout'
@@ -232,6 +233,12 @@ export default function LoginPage() {
               </button>
             </>
           )}
+        </p>
+        <p className="mt-4 text-center text-xs text-gray-400">
+          New volunteer?{' '}
+          <Link href="/getting-started" className="text-green-600 font-medium hover:underline">
+            How to set up your account
+          </Link>
         </p>
       </div>
     </div>

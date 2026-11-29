@@ -61,6 +61,12 @@ describe('middleware', () => {
     expect(response.status).toBe(200)
   })
 
+  it('allows unauthenticated user to access /getting-started', async () => {
+    const response = await middleware(makeRequest('/getting-started'))
+
+    expect(response.status).toBe(200)
+  })
+
   it('allows unauthenticated user to access /', async () => {
     const response = await middleware(makeRequest('/'))
 

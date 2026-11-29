@@ -1,21 +1,21 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(query).matches : false
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const media = window.matchMedia(query)
+      media.addEventListener('change', onChange)
+      return () => media.removeEventListener('change', onChange)
+    },
+    [query]
   )
 
-  useEffect(() => {
-    const media = window.matchMedia(query)
+  const getSnapshot = useCallback(() => window.matchMedia(query).matches, [query])
 
-    const listener = (e: MediaQueryListEvent) => setMatches(e.matches)
-    media.addEventListener('change', listener)
-    return () => media.removeEventListener('change', listener)
-  }, [query])
-
-  return matches
+  // Hydration uses the server snapshot so both sides render the same tree.
+  return useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
 export function useIsDesktop() {

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { BottomNav } from '@/components/layout/bottom-nav'
+import { signOut } from '@/lib/actions/auth-actions'
 
 vi.mock('next/link', () => ({
   default: ({
@@ -14,6 +15,12 @@ vi.mock('next/link', () => ({
     </a>
   ),
 }))
+
+vi.mock('@/lib/actions/auth-actions', () => ({
+  signOut: vi.fn(),
+}))
+
+const mockedSignOut = vi.mocked(signOut)
 
 describe('BottomNav', () => {
   it('renders 4 nav items for non-admin', () => {
@@ -46,5 +53,35 @@ describe('BottomNav', () => {
     render(<BottomNav isAdmin={false} />)
     const walkLink = screen.getByText('Walks').closest('a')
     expect(walkLink?.className).toContain('text-gray-400')
+  })
+
+  it('shows a loading state while signing out', async () => {
+    let finishSignOut: () => void = () => {}
+    mockedSignOut.mockImplementation(() => new Promise<void>((resolve) => {
+      finishSignOut = resolve
+    }))
+
+    render(<BottomNav isAdmin={false} />)
+    const button = screen.getByRole('button', { name: 'Sign out' })
+    fireEvent.click(button)
+
+    expect(mockedSignOut).toHaveBeenCalledOnce()
+    expect(button).toBeDisabled()
+
+    await act(async () => {
+      finishSignOut()
+    })
+  })
+
+  it('shows an error when sign out fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockedSignOut.mockRejectedValue(new Error('network down'))
+
+    render(<BottomNav isAdmin={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign out.')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled()
+    consoleError.mockRestore()
   })
 })

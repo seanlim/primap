@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, Footprints, ClipboardList, User, Shield, BookOpen } from 'lucide-react'
+import { Home, Footprints, ClipboardList, User, Shield, BookOpen, LogOut, Loader2 } from 'lucide-react'
 import { useAuth } from '@/lib/hooks/use-auth'
+import { useSignOut } from '@/lib/hooks/use-sign-out'
 
 const navItems = [
   { href: '/home', label: 'Home', icon: Home },
@@ -16,6 +17,7 @@ const navItems = [
 export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname()
   const { profile } = useAuth()
+  const { isSigningOut, signOutError, signOut } = useSignOut()
 
   return (
     <aside className="fixed left-0 top-0 bottom-0 w-64 bg-white border-r border-gray-200 flex flex-col z-50">
@@ -69,7 +71,7 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
 
       <div className="p-4 border-t border-gray-100">
         <div className="flex items-center gap-3 px-4 py-2">
-          <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+          <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center shrink-0">
             <span className="text-sm font-medium text-green-700">
               {profile?.full_name?.[0] || profile?.email?.[0] || '?'}
             </span>
@@ -80,7 +82,25 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
             </p>
             <p className="text-xs text-gray-400 truncate">{profile?.email}</p>
           </div>
+          <button
+            onClick={signOut}
+            disabled={isSigningOut}
+            aria-label="Sign out"
+            title="Sign out"
+            className="shrink-0 p-2 rounded-xl text-gray-400 hover:bg-gray-50 hover:text-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isSigningOut ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <LogOut className="w-4 h-4" />
+            )}
+          </button>
         </div>
+        {signOutError && (
+          <p role="alert" className="px-4 mt-1 text-xs text-red-600">
+            {signOutError}
+          </p>
+        )}
       </div>
     </aside>
   )

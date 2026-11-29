@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ProfileClient } from '@/app/(app)/profile/profile-client'
 import { updateProfile } from '@/lib/actions/profile-actions'
+import { signOut } from '@/lib/actions/auth-actions'
 
 const mockMapView = vi.fn(({ markers }: { markers?: Array<{ lat: number; lng: number; label?: string }> }) => (
   <div data-testid="map-view">{JSON.stringify(markers ?? [])}</div>
@@ -17,6 +18,26 @@ vi.mock('@/lib/actions/profile-actions', () => ({
 vi.mock('@/lib/actions/auth-actions', () => ({
   signOut: vi.fn(),
 }))
+
+const renderProfile = () => render(
+  <ProfileClient
+    profile={{
+      id: 'user-1',
+      email: 'volunteer@example.com',
+      fullName: 'Volunteer One',
+      avatarUrl: null,
+      phoneNumber: '+6591234567',
+      phoneVerifiedAt: null,
+      birthMonth: '2000-01-01',
+      role: 'VOLUNTEER',
+      status: 'ACTIVE',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }}
+    stats={{ walksJoined: 0, reportsSubmitted: 0, draftsPending: 0, requiredWalks: 4 }}
+    reportMapPoints={[]}
+    walkHistory={[]}
+  />
+)
 
 describe('ProfileClient', () => {
   beforeEach(() => {
@@ -186,5 +207,27 @@ describe('ProfileClient', () => {
 
     expect(await screen.findByText('Enter a valid phone number, e.g. +65 9123 4567.')).toBeInTheDocument()
     expect(screen.getByLabelText('Phone number')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('shows a loading state while signing out', () => {
+    vi.mocked(signOut).mockImplementation(() => new Promise<void>(() => {}))
+
+    renderProfile()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Signing out...' })).toBeDisabled()
+  })
+
+  it('shows an error when sign out fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(signOut).mockRejectedValue(new Error('network down'))
+
+    renderProfile()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign out.')
+    expect(screen.getByRole('button', { name: 'Sign Out' })).toBeEnabled()
+    consoleError.mockRestore()
   })
 })

@@ -3,11 +3,11 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { LogOut, Check, Pencil, MapPin, Calendar, Footprints, ClipboardList, Eye, Phone, AlertTriangle, X } from 'lucide-react'
+import { LogOut, Loader2, Check, Pencil, MapPin, Calendar, Footprints, ClipboardList, Eye, Phone, AlertTriangle, X } from 'lucide-react'
 import { formatDate } from '@/lib/utils/format-date'
 import { formatPhoneForDisplay } from '@/lib/utils/phone'
 import { updateProfile } from '@/lib/actions/profile-actions'
-import { signOut } from '@/lib/actions/auth-actions'
+import { useSignOut } from '@/lib/hooks/use-sign-out'
 import { SightingLegend } from '@/components/admin/analytics-shared'
 import { EmptyState } from '@/components/ui/empty-state'
 import { MapView } from '@/components/map/map-view'
@@ -140,9 +140,7 @@ export function ProfileClient({ profile, stats, reportMapPoints, walkHistory }: 
     router.refresh()
   }
 
-  const handleSignOut = async () => {
-    await signOut()
-  }
+  const { isSigningOut, signOutError, signOut } = useSignOut()
 
   const progressPercent = Math.min((stats.reportsSubmitted / stats.requiredWalks) * 100, 100)
 
@@ -556,12 +554,22 @@ export function ProfileClient({ profile, stats, reportMapPoints, walkHistory }: 
 
       {/* Sign Out */}
       <button
-        onClick={handleSignOut}
-        className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl border border-gray-200 text-gray-600 hover:bg-gray-50 font-medium transition-colors"
+        onClick={signOut}
+        disabled={isSigningOut}
+        className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl border border-gray-200 text-gray-600 hover:bg-gray-50 font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <LogOut className="w-4 h-4" />
-        Sign Out
+        {isSigningOut ? (
+          <Loader2 className="w-4 h-4 animate-spin" />
+        ) : (
+          <LogOut className="w-4 h-4" />
+        )}
+        {isSigningOut ? 'Signing out...' : 'Sign Out'}
       </button>
+      {signOutError && (
+        <p role="alert" className="text-sm text-red-600 text-center">
+          {signOutError}
+        </p>
+      )}
     </div>
   )
 }

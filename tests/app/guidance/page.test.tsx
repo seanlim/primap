@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { stubClaimsFromUser } from '@/tests/mocks/session'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 
 type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
@@ -39,49 +41,65 @@ vi.mock('next/navigation', async () => {
 })
 
 import GuidancePage from '@/app/(app)/guidance/page'
+import { chapters } from '@/app/(app)/guidance/guide.mdx'
+import { slugify } from '@/components/docs/heading'
 
 describe('GuidancePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    window.location.hash = ''
     stubClaimsFromUser(mockSupabase.auth)
   })
 
-  it('renders beginner guidance with volunteer terminology', async () => {
+  it('renders the guide shell with collapsible chapter navigation and hero utilities', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({
       data: { user: { id: 'user-1' } },
     })
 
     render(await GuidancePage())
 
-    expect(screen.getAllByText('Beginner Guide').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Getting started').length).toBe(2)
+    expect(screen.getByRole('heading', { level: 1, name: 'Beginner Guide' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /back to home/i })).toHaveAttribute('href', '/home')
-    expect(screen.getAllByText(/join a walk/i).length).toBeGreaterThan(0)
-    expect(screen.getByText('Browse the walks that are currently available and open one that still has space.')).toBeInTheDocument()
-    expect(document.body).not.toHaveTextContent(/\bslots?\b/i)
-    expect(screen.getByText('If you need to cancel, cancel as early as possible so another volunteer can take the place.')).toBeInTheDocument()
-    expect(screen.getByText('Under 18? Your guardian needs to be added first')).toBeInTheDocument()
-    expect(screen.getByText('Some rounds also need guardian workshop confirmation')).toBeInTheDocument()
-    expect(screen.getByText('Add guardian details to join')).toBeInTheDocument()
-    expect(screen.getByText('Want to write your report offline during the walk?')).toBeInTheDocument()
-    expect(screen.getByText('Find the report for the walk.')).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: /reports/i }).some((link) => link.getAttribute('href') === '/report')).toBe(true)
-    expect(screen.getByText('Mark completion status.')).toBeInTheDocument()
-    expect(screen.getByText('Add sighting.')).toBeInTheDocument()
-    expect(screen.getByText('Add additional notes.')).toBeInTheDocument()
-    expect(screen.getByText('Seen an incident?')).toBeInTheDocument()
-    expect(screen.getByText('How do I submit a report with no sighting?')).toBeInTheDocument()
-    expect(screen.getAllByText('Still need help?').length).toBe(2)
-    expect(screen.getByRole('navigation', { name: /chapters/i })).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: /chapters/i })).toHaveTextContent('More help')
-    expect(screen.getByRole('link', { name: '1. Join a walk' })).toHaveAttribute('href', '#1-join-a-walk')
-    expect(screen.getByRole('link', { name: 'Still need help?' })).toHaveAttribute('href', '#still-need-help')
-    expect(document.querySelectorAll('article hr').length).toBe(2)
-    expect(screen.getByText('Submitted reports are read-only in the app. If you need a change after submitting, contact an admin.')).toBeInTheDocument()
-    expect(screen.getByText('COMPLETED')).toBeInTheDocument()
-    expect(screen.getByText('PARTIAL')).toBeInTheDocument()
-    expect(screen.getByText('ABORTED')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /beginner guide pdf/i })).toHaveAttribute('href', '/primap_beginner_guide.pdf')
+    expect(screen.getByText('Last updated 29 November 2026')).toBeInTheDocument()
+
+    const desktopNav = screen.getByRole('navigation', { name: /chapters/i })
+    for (const chapter of chapters) {
+      expect(within(desktopNav).getByRole('link', { name: chapter.title })).toHaveAttribute(
+        'href',
+        `#${slugify(chapter.title)}`,
+      )
+    }
+    expect(within(desktopNav).getAllByRole('link')).toHaveLength(chapters.length)
+
+    const firstSections = chapters[0].sections ?? []
+    expect(within(desktopNav).queryByRole('link', { name: firstSections[0] })).toBeNull()
+    fireEvent.click(
+      within(desktopNav).getByRole('button', { name: `Show sections in ${chapters[0].title}` }),
+    )
+    for (const section of firstSections) {
+      expect(within(desktopNav).getByRole('link', { name: section })).toHaveAttribute(
+        'href',
+        `#${slugify(section)}`,
+      )
+    }
+
+    const chapterLinkCount = chapters.reduce(
+      (count, chapter) => count + 1 + (chapter.sections?.length ?? 0),
+      0,
+    )
+    const mobileToc = screen.getByText('On this page').closest('details')
+    expect(mobileToc).not.toBeNull()
+    expect(within(mobileToc!).getAllByRole('link')).toHaveLength(chapterLinkCount)
+
+    expect(screen.getByRole('link', { name: /was this helpful\? email us/i })).toHaveAttribute(
+      'href',
+      'mailto:primatewatching@gmail.com',
+    )
+
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: /print this guide/i }))
+    expect(printSpy).toHaveBeenCalledOnce()
+    printSpy.mockRestore()
   })
 
   it('redirects unauthenticated users to login', async () => {
@@ -92,5 +110,33 @@ describe('GuidancePage', () => {
     await GuidancePage()
 
     expect(mockRedirect).toHaveBeenCalledWith('/login')
+  })
+})
+
+describe('guide chapter index', () => {
+  it('matches the MDX headings in order', () => {
+    const files = [
+      'app/(app)/guidance/before-you-start.mdx',
+      'app/(app)/guidance/guide.mdx',
+    ]
+    const source = files
+      .map((file) => readFileSync(resolve(process.cwd(), file), 'utf8'))
+      .join('\n')
+    const titles: string[] = []
+    const sections: string[][] = []
+
+    for (const line of source.split('\n')) {
+      const h2 = /^##\s+(.+)$/.exec(line)
+      const h3 = /^###\s+(.+)$/.exec(line)
+      if (h2) {
+        titles.push(h2[1].trim())
+        sections.push([])
+      } else if (h3 && sections.length > 0) {
+        sections[sections.length - 1].push(h3[1].trim())
+      }
+    }
+
+    expect(chapters.map((chapter) => chapter.title)).toEqual(titles)
+    expect(chapters.map((chapter) => chapter.sections ?? [])).toEqual(sections)
   })
 })

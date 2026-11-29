@@ -23,6 +23,22 @@ function openSignUp() {
   fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'test-password' } })
 }
 
+it('toggles visibility of both password fields', () => {
+  render(<LoginPage />)
+  const password = screen.getByPlaceholderText('Password')
+  expect(password).toHaveAttribute('type', 'password')
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(password).toHaveAttribute('type', 'text')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+  expect(password).toHaveAttribute('type', 'password')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sign Up' }))
+  const confirm = screen.getByPlaceholderText('Confirm password')
+  expect(confirm).toHaveAttribute('type', 'password')
+  fireEvent.click(screen.getByRole('button', { name: 'Show confirm password' }))
+  expect(confirm).toHaveAttribute('type', 'text')
+})
+
 it('requires a masked confirmation only in email sign-up mode', () => {
   render(<LoginPage />)
   expect(screen.queryByPlaceholderText('Confirm password')).not.toBeInTheDocument()

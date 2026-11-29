@@ -6,9 +6,9 @@ type ChangeListener = (e: { matches: boolean }) => void
 
 function createMatchMedia(matches: boolean) {
   const listeners: ChangeListener[] = []
-  return vi.fn().mockImplementation((query: string) => ({
+  const instance = {
     matches,
-    media: query,
+    media: '',
     addEventListener: vi.fn((_event: string, cb: ChangeListener) =>
       listeners.push(cb)
     ),
@@ -16,10 +16,16 @@ function createMatchMedia(matches: boolean) {
       const i = listeners.indexOf(cb)
       if (i >= 0) listeners.splice(i, 1)
     }),
-    dispatchChange: (newMatches: boolean) =>
-      listeners.forEach((l) => l({ matches: newMatches })),
+    dispatchChange: (newMatches: boolean) => {
+      instance.matches = newMatches
+      listeners.forEach((l) => l({ matches: newMatches }))
+    },
     _listeners: listeners,
-  }))
+  }
+  return vi.fn().mockImplementation((query: string) => {
+    instance.media = query
+    return instance
+  })
 }
 
 describe('useMediaQuery', () => {

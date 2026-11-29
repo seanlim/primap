@@ -17,10 +17,11 @@ const { mockSupabase, methods } = vi.hoisted(() => {
     in: vi.fn(),
     limit: vi.fn(),
     single: vi.fn().mockResolvedValue({ data: null, error: null }),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     order: vi.fn(),
   }
   for (const key of Object.keys(methods) as (keyof typeof methods)[]) {
-    if (key !== 'single') methods[key].mockReturnThis()
+    if (key !== 'single' && key !== 'maybeSingle') methods[key].mockReturnThis()
   }
   const mockStorage = {
     upload: vi.fn().mockResolvedValue({ error: null }),
@@ -62,6 +63,8 @@ function resetChain() {
   methods.limit.mockReturnThis()
   methods.order.mockReturnThis()
   methods.single.mockResolvedValue({ data: null, error: null })
+  // update path now selects the row back to detect a stale version
+  methods.maybeSingle.mockResolvedValue({ data: { id: 'obs-1', updated_at: '2026-11-29T09:00:00Z' }, error: null })
 }
 
 function setupUser(userId = 'user-1') {

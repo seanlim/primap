@@ -172,11 +172,10 @@ export async function updateMediaResolvedParentId(id: string, resolvedParentId: 
   }
 }
 
-// Scoped cleanup: clears outbox + media-queue for a specific walk, NOT the draft
-export async function clearSyncStateForWalk(walkId: string) {
+// Every clientParentId a walk's draft can queue media under: the observation,
+// the client draft id, each sighting's temp/server ids, plus walkId as fallback.
+async function getWalkParentIds(walkId: string) {
   const db = await getDB()
-
-  // Enumerate all clientParentIds from the draft's sightings
   const draft = await db.get('drafts', walkId)
   const parentIds = new Set<string>()
   if (draft) {
@@ -187,8 +186,25 @@ export async function clearSyncStateForWalk(walkId: string) {
       if (s.id) parentIds.add(s.id)
     }
   }
-  // Also add walkId itself as a fallback
   parentIds.add(walkId)
+  return parentIds
+}
+
+export async function getQueuedMediaCountForWalk(walkId: string): Promise<number> {
+  const db = await getDB()
+  const parentIds = await getWalkParentIds(walkId)
+  let count = 0
+  for (const pid of parentIds) {
+    const mediaItems = await db.getAllFromIndex('media-queue', 'by-client-parent', pid)
+    count += mediaItems.length
+  }
+  return count
+}
+
+// Scoped cleanup: clears outbox + media-queue for a specific walk, NOT the draft
+export async function clearSyncStateForWalk(walkId: string) {
+  const db = await getDB()
+  const parentIds = await getWalkParentIds(walkId)
 
   // Delete matching outbox items
   const outboxItems = await db.getAll('outbox')

@@ -12,6 +12,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb'
 import { MediaGallery } from '@/components/report/media-gallery'
 import { SlotAttendanceCard, type AttendanceMember } from '@/components/report/slot-attendance-card'
 import { INCIDENT_TYPE_LABELS, type IncidentType } from '@/lib/constants/incident-types'
+import { getQueuedMediaCountForWalk } from '@/lib/offline/db'
 import { IncidentModal } from './incident-modal'
 
 interface SightingData {
@@ -105,6 +106,20 @@ export function GroupViewClient({
   const confirmSubmit = async () => {
     if (!observation) return
     if (submitting) return // guard against double-submit
+    // RLS blocks media inserts once the report is submitted, so photos queued
+    // offline on this device would be permanently stranded. A broken
+    // IndexedDB means nothing could have been queued — treat it as 0.
+    let queuedMediaCount = 0
+    try {
+      queuedMediaCount = await getQueuedMediaCountForWalk(slot.id)
+    } catch {
+      queuedMediaCount = 0
+    }
+    if (queuedMediaCount > 0) {
+      setShowSubmitDialog(false)
+      showToast(`${queuedMediaCount} photo${queuedMediaCount === 1 ? ' is' : 's are'} still queued offline on this device and cannot be uploaded after submission. Reconnect to let them upload first.`)
+      return
+    }
     setSubmitting(true)
     const result = await submitObservation(observation.id, slot.id)
     if (result.error) {

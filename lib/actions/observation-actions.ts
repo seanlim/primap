@@ -263,6 +263,7 @@ export async function submitObservation(observationId: string, walkId: string) {
     .update({
       status: 'SUBMITTED',
       submitted_at: new Date().toISOString(),
+      submitted_by: user.id,
       ...(obs.outcome === 'SIGHTED' ? { lat: null, lng: null } : {}),
     })
     .eq('id', obs.id)

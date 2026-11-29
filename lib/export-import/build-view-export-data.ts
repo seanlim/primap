@@ -186,6 +186,16 @@ function getProfileDisplay(profile: ProfileRow | undefined) {
   }
 }
 
+function getSubmitterDisplay(
+  observation: ObservationRow | undefined,
+  profilesById: Map<string, ProfileRow>
+) {
+  const submittedBy = asString(observation?.submitted_by)
+  // legacy rows predate submitted_by: export blanks, not a fake "Unknown User"
+  if (!submittedBy) return { name: '', email: '' }
+  return getProfileDisplay(profilesById.get(submittedBy))
+}
+
 function getWalkContext(
   walk: WalkRow | undefined,
   roundsById: Map<string, RoundRow>
@@ -233,10 +243,9 @@ export function buildViewExportData(tableData: RawTableData): ViewExportData {
     const walk = incident
       ? walksById.get(asString(incident.slot_id))
       : walksById.get(asString(observation?.slot_id))
-    const userProfile = incident
-      ? profilesById.get(asString(incident.reported_by))
-      : profilesById.get(asString(observation?.user_id))
-    const user = getProfileDisplay(userProfile)
+    const user = incident
+      ? getProfileDisplay(profilesById.get(asString(incident.reported_by)))
+      : getSubmitterDisplay(observation, profilesById)
     const walkContext = getWalkContext(walk, roundsById)
     const storageBucket: MediaBucket = asString(media.incident_id)
       ? INCIDENT_MEDIA_BUCKET
@@ -251,7 +260,7 @@ export function buildViewExportData(tableData: RawTableData): ViewExportData {
         locationName: walkContext.location,
         userName: user.name,
         userFallback: user.email,
-        userId: incident ? asString(incident.reported_by) : asString(observation?.user_id),
+        userId: incident ? asString(incident.reported_by) : asString(observation?.submitted_by),
         incidentId: asString(media.incident_id),
         species: asString(sighting?.species),
         count: asNumber(sighting?.count) === '' ? null : Number(asNumber(sighting?.count)),
@@ -329,7 +338,7 @@ export function buildViewExportData(tableData: RawTableData): ViewExportData {
   const observationRows: ObservationViewRow[] = (tableData.observations as ObservationRow[]).map(observation => {
     const walk = walksById.get(asString(observation.slot_id))
     const walkContext = getWalkContext(walk, roundsById)
-    const user = getProfileDisplay(profilesById.get(asString(observation.user_id)))
+    const user = getSubmitterDisplay(observation, profilesById)
     const sightings = sightingsByObservationId.get(asString(observation.id)) ?? []
     const media = mediaRows.filter(row => row.observationId === asString(observation.id))
 
@@ -355,10 +364,14 @@ export function buildViewExportData(tableData: RawTableData): ViewExportData {
     const observation = observationsById.get(asString(sighting.observation_id))
     const walk = walksById.get(asString(observation?.slot_id))
     const walkContext = getWalkContext(walk, roundsById)
-    const user = getProfileDisplay(profilesById.get(asString(observation?.user_id)))
+    const user = getSubmitterDisplay(observation, profilesById)
     const media = mediaBySightingId.get(asString(sighting.id)) ?? []
+    const observationId = asString(observation?.id)
+    // walk-level photos carry no sighting tag but were shot during the same
+    // report, so list them on the sighting row too (mediaCount stays tagged-only)
     const mediaPaths = mediaRows
-      .filter(row => row.sightingId === asString(sighting.id))
+      .filter(row => row.sightingId === asString(sighting.id)
+        || (observationId !== '' && row.sightingId === '' && row.incidentId === '' && row.observationId === observationId))
       .map(row => row.viewExportPath)
 
     return {

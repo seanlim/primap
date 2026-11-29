@@ -14,6 +14,10 @@ vi.mock('@/components/report/media-gallery', () => ({
   MediaGallery: () => <div data-testid="media-gallery" />,
 }))
 
+vi.mock('@/lib/offline/db', () => ({
+  getQueuedMediaCountForWalk: vi.fn(async () => 0),
+}))
+
 vi.mock('@/app/(app)/report/[walkId]/incident-modal', () => ({
   IncidentModal: () => <div data-testid="incident-modal" />,
 }))

@@ -183,6 +183,10 @@ describe('observation-actions', () => {
 
     it('updates existing draft when observationId is provided', async () => {
       setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
 
       const result = await saveDraft({
         ...baseDraftInput,
@@ -193,6 +197,8 @@ describe('observation-actions', () => {
         success: true,
         observationId: 'obs-1',
         sightingIds: [],
+        // the DB trigger owns updated_at, so we return what the DB stored
+        serverUpdatedAt: '2026-10-24T12:00:00Z',
       }))
       expect(methods.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -204,10 +210,11 @@ describe('observation-actions', () => {
 
     it('returns error when updating existing draft fails', async () => {
       setupUser()
-      // update().eq().eq() — second eq returns error
-      methods.eq
-        .mockReturnValueOnce(methods)
-        .mockReturnValueOnce({ error: { message: 'Update failed' } })
+      // update().eq().eq().select().maybeSingle() surfaces the error via maybeSingle
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Update failed' },
+      })
 
       const result = await saveDraft({
         ...baseDraftInput,
@@ -238,6 +245,11 @@ describe('observation-actions', () => {
 
     it('updates existing sighting (has s.id) and inserts new sighting (no s.id)', async () => {
       setupUser()
+      // observation update matched a row
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
       // New sighting insert: insert().select('id').single()
       methods.single.mockResolvedValueOnce({
         data: { id: 'new-sight-1' },
@@ -262,6 +274,11 @@ describe('observation-actions', () => {
 
     it('removes sightings no longer in form', async () => {
       setupUser()
+      // observation update matched a row
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
       // For the update (2 eq calls), then sightings select (1 eq call)
       methods.eq
         .mockReturnValueOnce(methods) // update eq('id', obsId)
@@ -291,6 +308,11 @@ describe('observation-actions', () => {
 
     it('removes all existing sightings when no sightings in form', async () => {
       setupUser()
+      // observation update matched a row
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
       // update chain (2 eq), then sightings select (1 eq)
       methods.eq
         .mockReturnValueOnce(methods)
@@ -313,6 +335,11 @@ describe('observation-actions', () => {
 
     it('removes all existing sightings with media cleanup when no sightings in form and existing have media', async () => {
       setupUser()
+      // observation update matched a row
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
 
       // Track from() calls to return different chains
       let fromCallCount = 0
@@ -398,6 +425,10 @@ describe('observation-actions', () => {
 
     it('includes species_other when updating an existing OTHER sighting', async () => {
       setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
 
       const result = await saveDraft({
         ...baseDraftInput,
@@ -437,6 +468,10 @@ describe('observation-actions', () => {
 
     it('sets species_other to null for non-OTHER species update', async () => {
       setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' },
+        error: null,
+      })
 
       await saveDraft({
         ...baseDraftInput,

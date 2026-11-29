@@ -280,7 +280,22 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, [slot.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- ONLINE/OFFLINE DETECTION + RECONNECT ---
-  const pushLocalToServer = async () => {
+  // a CONFLICT or a teammate-first insert means the shared report moved on
+  // without us; offer the keep-local/use-server dialog instead of a dead-end
+  const surfaceSaveConflict = async () => {
+    const serverData = await getObservationFull(slot.id)
+    if (serverData) {
+      const draft = await getDraft(slot.id)
+      setConflictState({
+        serverUpdatedAt: serverData.serverUpdatedAt,
+        localLastModified: draft?.lastModified ?? Date.now(),
+      })
+    } else {
+      setError('Failed to sync: the report changed on the server. Reload the page to continue.')
+    }
+  }
+
+  const pushLocalToServer = async (opts?: { ignoreConflictGuard?: boolean }) => {
     const draft = await getDraft(slot.id)
     if (!draft) return
 
@@ -306,7 +321,15 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         notes: s.notes || undefined,
       })),
       userAgent: navigator.userAgent,
+      // stale writes fail with CONFLICT; ignoreConflictGuard is the explicit
+      // keep-local override from the conflict dialog
+      expectedUpdatedAt: opts?.ignoreConflictGuard ? undefined : (draft.serverUpdatedAt ?? undefined),
     })
+
+    if (saveResult.error === 'CONFLICT' || saveResult.error === 'You already have a report for this walk.') {
+      await surfaceSaveConflict()
+      return
+    }
 
     if (saveResult.error) {
       setError('Failed to sync: ' + saveResult.error)
@@ -459,7 +482,22 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setConflictState(null)
     syncingRef.current = true
     try {
-      await pushLocalToServer()
+      // a teammate may have created the shared report while we were offline;
+      // adopt its id so the push updates that row instead of re-attempting the
+      // insert. keep clientDraftId as-is so queued observation-level photos
+      // stay attached and get remapped by the push.
+      const serverData = await getObservationFull(slot.id)
+      const draft = await getDraft(slot.id)
+      if (serverData && draft && !draft.data.observationId) {
+        setObservationId(serverData.id)
+        await putDraft(slot.id, {
+          ...draft.data,
+          observationId: serverData.id,
+        }, serverData.serverUpdatedAt)
+      }
+      // explicit user override: push without the optimistic-concurrency
+      // guard, same semantics the dialog promises
+      await pushLocalToServer({ ignoreConflictGuard: true })
       setSavedMessage('Local changes synced')
       setTimeout(() => setSavedMessage(''), 3000)
     } catch (err) {
@@ -739,9 +777,15 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       lng: lng ?? undefined,
       sightings: validSightings,
       userAgent: navigator.userAgent,
+      expectedUpdatedAt: cachedServerUpdatedAt ?? undefined,
     })
 
-    if (result.error) {
+    if (result.error === 'CONFLICT' || result.error === 'You already have a report for this walk.') {
+      // server moved on or a teammate created the shared report: surface the
+      // keep-local/use-server dialog instead of a bare dead-end error
+      await surfaceSaveConflict()
+      if (silent) setSavedMessage('Saved locally')
+    } else if (result.error) {
       if (!silent) setError(result.error)
       else setSavedMessage('Saved locally')
     } else {
@@ -824,6 +868,37 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       return
     }
 
+    // RLS blocks media uploads once the report is submitted, so anything still
+    // uploading or queued offline would be permanently stranded — abort before
+    // saveDraft/submitObservation touch the server.
+    if (pendingUploadsRef.current.size > 0) {
+      setError('Photos are still uploading. Wait for them to finish before submitting so none are left queued.')
+      setShowSubmitDialog(false)
+      setSaving(false)
+      setSubmitting(false)
+      return
+    }
+    const draftForSubmit = await getDraft(slot.id)
+    const submitParentIds = new Set(
+      [
+        clientDraftId,
+        observationId,
+        draftForSubmit?.data.clientDraftId,
+        draftForSubmit?.data.observationId,
+        ...sightings.flatMap(s => [s.clientTempId, s.id]),
+        ...(draftForSubmit?.data.sightings ?? []).flatMap(s => [s.clientTempId, s.id]),
+      ].filter(Boolean) as string[]
+    )
+    for (const parentId of submitParentIds) {
+      if ((await getMediaByClientParent(parentId)).length > 0) {
+        setError('Some photos are still queued offline on this device and cannot be uploaded after submission. Reconnect so they can upload, or remove them before submitting.')
+        setShowSubmitDialog(false)
+        setSaving(false)
+        setSubmitting(false)
+        return
+      }
+    }
+
     const saveResult = await saveDraft({
       walkId: slot.id,
       observationId,
@@ -835,7 +910,18 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       lng: lng ?? undefined,
       sightings: validSightings,
       userAgent: navigator.userAgent,
+      expectedUpdatedAt: draftForSubmit?.serverUpdatedAt ?? undefined,
     })
+
+    if (saveResult.error === 'CONFLICT' || saveResult.error === 'You already have a report for this walk.') {
+      // the shared report moved on: surface the conflict dialog and abort the
+      // submit so the user can resolve it and try again
+      await surfaceSaveConflict()
+      setShowSubmitDialog(false)
+      setSaving(false)
+      setSubmitting(false)
+      return
+    }
 
     if (saveResult.error) {
       setError(saveResult.error)
@@ -898,7 +984,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       {conflictState && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-3">
           <p className="text-sm text-amber-800 font-medium">
-            This report was edited on another device while you were offline.
+            This report was edited on another device, or a teammate already created the shared report, while you were offline.
           </p>
           <div className="flex gap-3">
             <button

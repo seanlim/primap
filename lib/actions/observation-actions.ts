@@ -35,6 +35,9 @@ interface SaveDraftInput {
   clientDraftId?: string
   sightings?: SightingInput[]
   userAgent?: string
+  // optimistic-concurrency guard: the updated_at value this client last saw;
+  // a stale write fails with CONFLICT instead of clobbering a teammate's edits
+  expectedUpdatedAt?: string
 }
 
 async function cleanupSightingMedia(
@@ -61,10 +64,15 @@ export async function saveDraft(input: SaveDraftInput) {
   if (!user) return { error: 'Not authenticated' }
 
   let observationId = input.observationId
+  // the set_updated_at_observations trigger rewrites updated_at on every write,
+  // so we read the stored value back instead of trusting a client timestamp
+  let dbUpdatedAt: string | null = null
 
   if (observationId) {
-    // Update existing draft
-    const { error } = await supabase
+    // Update existing draft. maybeSingle detects a zero-row match (stale
+    // expectedUpdatedAt, submitted elsewhere, or deleted) before any sighting
+    // mutation happens.
+    let query = supabase
       .from('observations')
       .update({
         walk_completion: input.walkCompletion,
@@ -78,7 +86,18 @@ export async function saveDraft(input: SaveDraftInput) {
       .eq('id', observationId)
       .eq('status', 'DRAFT')
 
+    if (input.expectedUpdatedAt) {
+      query = query.eq('updated_at', input.expectedUpdatedAt)
+    }
+
+    const { data: updatedRow, error } = await query
+      .select('id, updated_at')
+      .maybeSingle()
+
     if (error) return { error: error.message }
+    if (!updatedRow) return { error: 'CONFLICT' }
+    observationId = updatedRow.id
+    dbUpdatedAt = updatedRow.updated_at
   } else {
     // Create new draft
     const { data, error } = await supabase
@@ -95,7 +114,7 @@ export async function saveDraft(input: SaveDraftInput) {
         client_draft_id: input.clientDraftId,
         last_user_agent: input.userAgent || null,
       })
-      .select('id')
+      .select('id, updated_at')
       .single()
 
     if (error) {
@@ -103,6 +122,7 @@ export async function saveDraft(input: SaveDraftInput) {
       return { error: error.message }
     }
     observationId = data.id
+    dbUpdatedAt = data.updated_at
   }
 
   // Handle sightings via upsert pattern
@@ -189,7 +209,7 @@ export async function saveDraft(input: SaveDraftInput) {
 
   revalidatePath('/report')
   revalidatePath(`/report/${input.walkId}`)
-  return { success: true, observationId, sightingIds, serverUpdatedAt: new Date().toISOString() }
+  return { success: true, observationId, sightingIds, serverUpdatedAt: dbUpdatedAt ?? new Date().toISOString() }
 }
 
 async function ensureAttendanceDefaults(

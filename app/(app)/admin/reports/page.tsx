@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
-import { ArrowLeft, Search } from 'lucide-react'
+import { ArrowLeft, Search, Users } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +16,7 @@ interface Report {
   maxVolunteers: number
   memberCount: number
   submittedAt: string
+  reporterName: string
 }
 
 /**
@@ -25,8 +26,10 @@ interface Report {
 interface ObservationQueryRow {
   id: string
   slot_id: string
+  submitted_by: string | null
   submitted_at: string | null
   created_at: string
+  submitter: { full_name: string | null; email: string } | null
   walk_slots: {
     location_name: string
     walk_date: string
@@ -93,8 +96,10 @@ export default async function AdminReportsPage({
     .select(`
       id,
       slot_id,
+      submitted_by,
       submitted_at,
       created_at,
+      submitter:submitted_by(full_name, email),
       walk_slots:slot_id(
         location_name,
         walk_date,
@@ -114,8 +119,7 @@ export default async function AdminReportsPage({
     .map((obs) => {
       const slot = obs.walk_slots
       const activeMembers = (slot.slot_memberships || []).filter(m => m.status === 'ACTIVE')
-      const reporter = activeMembers[0]
-      const reporterName = reporter?.profiles?.full_name || reporter?.profiles?.email || 'Unknown'
+      const reporterName = obs.submitter?.full_name || obs.submitter?.email || 'Unknown'
 
       return {
         walkId: obs.slot_id,
@@ -316,11 +320,10 @@ export default async function AdminReportsPage({
                             {report.startTime ? ` · ${report.startTime.slice(0, 5)}` : ''}
                           </p>
                           <div className="mt-3 space-y-1 text-xs text-gray-500">
-                            {/* TODO: To add back in issue #105 */}
-                            {/* <p className="flex items-center gap-1">
+                            <p className="flex items-center gap-1">
                               <Users className="h-3 w-3" />
                               {report.reporterName}
-                            </p> */}
+                            </p>
                             <p>Submitted {new Date(report.submittedAt).toLocaleString('en-SG')}</p>
                           </div>
                         </div>

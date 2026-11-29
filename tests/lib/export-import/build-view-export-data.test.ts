@@ -26,7 +26,7 @@ describe('buildViewExportData', () => {
         { id: 'm1', slot_id: 'w1', user_id: 'u1', status: 'ACTIVE' },
       ],
       observations: [
-        { id: 'o1', slot_id: 'w1', user_id: 'u1', status: 'SUBMITTED', outcome: 'SIGHTED', walk_completion: 'COMPLETED', notes: 'Saw movement', submitted_at: '2026-03-14T09:15:00Z' },
+        { id: 'o1', slot_id: 'w1', submitted_by: 'u1', status: 'SUBMITTED', outcome: 'SIGHTED', walk_completion: 'COMPLETED', notes: 'Saw movement', submitted_at: '2026-03-14T09:15:00Z' },
       ],
       sightings: [
         { id: 's1', observation_id: 'o1', species: 'RBL', count: 2, observed_at: '2026-03-14T08:10:00Z', notes: 'Near the boardwalk' },
@@ -111,7 +111,7 @@ describe('buildViewExportData', () => {
         { id: 'w1', round_id: 'r1', location_name: 'Pasir Ris Park', walk_date: '2026-03-14' },
       ],
       observations: [
-        { id: 'o1', slot_id: 'w1', user_id: 'u1' },
+        { id: 'o1', slot_id: 'w1', submitted_by: 'u1' },
       ],
       sightings: [
         { id: 's1', observation_id: 'o1', species: 'RBL', count: 2 },

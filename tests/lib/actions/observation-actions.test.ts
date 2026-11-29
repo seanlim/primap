@@ -628,7 +628,7 @@ describe('observation-actions', () => {
       expect(methods.eq).toHaveBeenCalledWith('status', 'DRAFT')
       expect(methods.eq).toHaveBeenCalledWith('updated_at', draft.updated_at)
       expect(methods.update).toHaveBeenCalledWith({
-        status: 'SUBMITTED', submitted_at: expect.any(String), lat: null, lng: null,
+        status: 'SUBMITTED', submitted_at: expect.any(String), submitted_by: 'user-1', lat: null, lng: null,
       })
       for (const route of ['/report', `/report/${walkId}`, '/home', '/profile']) {
         expect(revalidatePath).toHaveBeenCalledWith(route)
@@ -690,7 +690,7 @@ describe('observation-actions', () => {
     it('preserves not-sighted location and media', async () => {
       methods.single.mockResolvedValue({ data: { ...draft, outcome: 'NOT_SIGHTED' }, error: null })
       expect(await submitObservation(observationId, walkId)).toEqual({ success: true })
-      expect(methods.update).toHaveBeenCalledWith({ status: 'SUBMITTED', submitted_at: expect.any(String) })
+      expect(methods.update).toHaveBeenCalledWith({ status: 'SUBMITTED', submitted_at: expect.any(String), submitted_by: 'user-1' })
       expect(adminFrom).not.toHaveBeenCalled()
     })
 

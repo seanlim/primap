@@ -304,6 +304,7 @@ export type Database = {
           slot_id: string
           status: Database["public"]["Enums"]["observation_status"]
           submitted_at: string | null
+          submitted_by: string | null
           updated_at: string
           walk_completion: Database["public"]["Enums"]["walk_completion"]
         }
@@ -320,6 +321,7 @@ export type Database = {
           slot_id: string
           status?: Database["public"]["Enums"]["observation_status"]
           submitted_at?: string | null
+          submitted_by?: string | null
           updated_at?: string
           walk_completion?: Database["public"]["Enums"]["walk_completion"]
         }
@@ -336,6 +338,7 @@ export type Database = {
           slot_id?: string
           status?: Database["public"]["Enums"]["observation_status"]
           submitted_at?: string | null
+          submitted_by?: string | null
           updated_at?: string
           walk_completion?: Database["public"]["Enums"]["walk_completion"]
         }

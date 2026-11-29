@@ -526,22 +526,24 @@ export async function getAdminUsersAnalytics(
   const profileQuery = supabase.from('profiles').select('id')
   const membershipsQuery = supabase
     .from('slot_memberships')
-    .select('user_id, status, walk_slots(reminder_sent_at), cancelled_at')
-  const observationsQuery = supabase.from('observations').select('user_id, status')
+    .select('user_id, slot_id, status, walk_slots(reminder_sent_at), cancelled_at')
+  // reports are slot-owned since the shared-report model, so submissions can't
+  // be user-scoped; the membership join below filters per user anyway
+  const observationsQuery = supabase.from('observations').select('slot_id, status')
 
   const scopedProfileQuery = userIds?.length ? profileQuery.in('id', userIds) : profileQuery
   const scopedMembershipQuery = userIds?.length ? membershipsQuery.in('user_id', userIds) : membershipsQuery
-  const scopedObservationsQuery = userIds?.length ? observationsQuery.in('user_id', userIds) : observationsQuery
 
   const [profilesResult, membershipsResult, observationsResult] = await Promise.all([
     scopedProfileQuery as SupabaseQueryLike<Array<{ id: string }>>,
     scopedMembershipQuery as SupabaseQueryLike<Array<{
       user_id: string
+      slot_id: string
       status: 'ACTIVE' | 'CANCELLED'
       walk_slots?: { reminder_sent_at?: string | null } | null
       cancelled_at: string | null
     }>>,
-    scopedObservationsQuery as SupabaseQueryLike<Array<{ user_id: string; status: 'DRAFT' | 'SUBMITTED' }>>,
+    observationsQuery as SupabaseQueryLike<Array<{ slot_id: string; status: 'DRAFT' | 'SUBMITTED' }>>,
   ])
 
   const validUserIds = new Set((profilesResult.data ?? []).map((profile) => profile.id))
@@ -561,9 +563,19 @@ export async function getAdminUsersAnalytics(
   const highParticipationThreshold =
     options?.highParticipationThreshold ?? DEFAULT_HIGH_PARTICIPATION_THRESHOLD
 
+  const submittedSlotIds = new Set(
+    (observationsResult.data ?? [])
+      .filter((observation) => observation.status === 'SUBMITTED')
+      .map((observation) => observation.slot_id)
+  )
+
   for (const membership of membershipsResult.data ?? []) {
     if (!validUserIds.has(membership.user_id)) continue
-    if (membership.status === 'ACTIVE') userStats[membership.user_id].participations += 1
+    if (membership.status === 'ACTIVE') {
+      const stats = userStats[membership.user_id]
+      stats.participations += 1
+      if (submittedSlotIds.has(membership.slot_id)) stats.submissions += 1
+    }
     if (membership.status === 'CANCELLED') {
       const stats = userStats[membership.user_id]
       stats.cancellations += 1
@@ -574,11 +586,6 @@ export async function getAdminUsersAnalytics(
         stats.hasLateCancellationIndicator = true
       }
     }
-  }
-
-  for (const observation of observationsResult.data ?? []) {
-    if (!validUserIds.has(observation.user_id)) continue
-    if (observation.status === 'SUBMITTED') userStats[observation.user_id].submissions += 1
   }
 
   for (const stats of Object.values(userStats)) {

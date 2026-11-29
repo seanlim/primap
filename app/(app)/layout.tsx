@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/layout/app-shell'
 import { ToastProvider } from '@/components/ui/toast'
+import { SyncStatusProvider } from '@/lib/offline/sync-status'
 import { requireSession, getCurrentProfile } from '@/lib/supabase/session'
 import { needsPhoneCompletion, resolveStatusRedirect } from '@/lib/auth/access-policy'
 
@@ -47,7 +48,9 @@ export default async function AppLayout({
 
   return (
     <ToastProvider>
-      <AppShell isAdmin={isAdmin}>{children}</AppShell>
+      <SyncStatusProvider>
+        <AppShell isAdmin={isAdmin}>{children}</AppShell>
+      </SyncStatusProvider>
     </ToastProvider>
   )
 }

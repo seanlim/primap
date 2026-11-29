@@ -1,0 +1,92 @@
+import { Callout } from '@/components/docs/callout'
+import { ActionLink, StatusPill } from '@/components/docs/action-link'
+import { Faq } from '@/components/docs/faq'
+
+export const chapters = [
+  {
+    title: 'Getting started',
+    sections: ['1. Join a walk', '2. Attend the walk', '3. Submit the report'],
+  },
+  { title: 'More help' },
+  { title: 'Still need help?' },
+]
+
+## Getting started
+
+### 1. Join a walk
+
+Browse the walks that are currently available and open one that still has space.
+
+<ActionLink href="/walk">Walks</ActionLink>
+
+If you need to cancel, cancel as early as possible so another volunteer can take the place.
+
+<Callout variant="info" title="Under 18? Your guardian needs to be added first">
+  If you are a minor for the survey round, the join button is replaced with an
+  **Add guardian details to join** button. Enter your guardian's name, email and phone
+  number, and confirm that this guardian will accompany you on walks in this round.
+  Once the details are saved you can join walks like everyone else.
+</Callout>
+
+<Callout variant="warning" title="Some rounds also need guardian workshop confirmation">
+  If the round requires a guardian workshop, your guardian must attend it first. An admin
+  confirms the attendance, and only then can you join walks in that round. You can still
+  add or update your guardian details while you wait.
+</Callout>
+
+### 2. Attend the walk
+
+Before heading out, bring enough water for the walk, and wear long pants and covered shoes
+suitable for the field survey.
+
+Your guardian comes along on the walk. Guardians receive the same reminder email as you,
+and the walk leader records their presence when marking attendance.
+
+<Callout variant="offline" title="Want to write your report offline during the walk?">
+  1. Browse the reports from the Reports page.
+  2. Open the walk's report and enter the editing page once. This loads the page for offline use.
+
+  <ActionLink href="/report" icon="report">Reports</ActionLink>
+</Callout>
+
+### 3. Submit the report
+
+1. **Find the report for the walk.** Open the walk report before you mark completion.
+
+   <ActionLink href="/report" icon="report">Reports</ActionLink>
+
+2. **Mark completion status.** Pick one of the three statuses, and add a comment if the
+   walk was not fully completed.
+
+   <StatusPill status="COMPLETED" /> <StatusPill status="PARTIAL" /> <StatusPill status="ABORTED" />
+
+3. **Add sighting.** Record sightings of primates or other animals. Mark the GPS
+   coordinates on the map or use the coordinates extracted from your media, and add
+   photos or video of the sighted primates.
+
+4. **Add additional notes.** Demographics, behaviour, or anything else useful for the report.
+
+<Callout variant="danger" title="Seen an incident?">
+  Report it separately in the incident section.
+</Callout>
+
+---
+
+## More help
+
+<Faq question="How do I submit a report with no sighting?">
+  Do not add a sighting. Complete the report fields and submit with the walk details and GPS.
+</Faq>
+
+<Faq question="Can I edit my submission?">
+  Submitted reports are read-only in the app. If you need a change after submitting,
+  contact an admin.
+</Faq>
+
+---
+
+## Still need help?
+
+Ask an admin if you need help with access, reporting, or anything unexpected during a walk.
+For a more detailed guide, download the
+[beginner guide PDF](/primap_beginner_guide.pdf).

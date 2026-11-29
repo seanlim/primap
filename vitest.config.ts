@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config'
 import tsconfigPaths from 'vite-tsconfig-paths'
+import mdx from '@mdx-js/rollup'
 
 export default defineConfig({
-  plugins: [tsconfigPaths()],
+  plugins: [mdx(), tsconfigPaths()],
   test: {
     globals: true,
     environment: 'jsdom',

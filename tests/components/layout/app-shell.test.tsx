@@ -34,7 +34,7 @@ describe('AppShell', () => {
     expect(screen.getByTestId('sidebar-nav')).toHaveTextContent('sidebar:true')
     expect(screen.queryByTestId('bottom-nav')).not.toBeInTheDocument()
     expect(screen.getByText('Page content').closest('main')).toHaveClass('ml-64', 'min-h-screen')
-    expect(screen.getByText('Page content').parentElement).toHaveClass('max-w-4xl', 'mx-auto', 'p-6')
+    expect(screen.getByText('Page content').parentElement).toHaveClass('max-w-6xl', 'mx-auto', 'p-6')
   })
 
   it('renders the original mobile shell with bottom nav and no sidebar', () => {

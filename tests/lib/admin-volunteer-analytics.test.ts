@@ -165,17 +165,17 @@ describe('getAdminUsersAnalytics indicators', () => {
           if (table === 'slot_memberships') {
             return createQuery({
               data: [
-                { user_id: 'user-1', status: 'ACTIVE' },
-                { user_id: 'user-1', status: 'ACTIVE' },
-                { user_id: 'user-1', status: 'ACTIVE' },
+                { user_id: 'user-1', slot_id: 'slot-a', status: 'ACTIVE' },
+                { user_id: 'user-1', slot_id: 'slot-b', status: 'ACTIVE' },
+                { user_id: 'user-1', slot_id: 'slot-c', status: 'ACTIVE' },
+                { user_id: 'user-2', slot_id: 'slot-9', status: 'ACTIVE' },
               ],
             })
           }
           if (table === 'observations') {
             return createQuery({
               data: [
-                { user_id: 'user-2', status: 'SUBMITTED' },
-                { user_id: 'user-2', status: 'SUBMITTED' },
+                { slot_id: 'slot-9', status: 'SUBMITTED' },
               ],
             })
           }
@@ -194,8 +194,8 @@ describe('getAdminUsersAnalytics indicators', () => {
       hasHighParticipationIndicator: true,
     })
     expect(snapshot.userStats['user-2']).toMatchObject({
-      participations: 0,
-      submissions: 2,
+      participations: 1,
+      submissions: 1,
       hasHighParticipationIndicator: false,
     })
   })

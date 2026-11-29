@@ -88,9 +88,9 @@ function setupMock() {
   }
   const observationResult = {
     data: [
-      { user_id: 'user-1', status: 'SUBMITTED' },
-      { user_id: 'user-1', status: 'SUBMITTED' },
-      { user_id: 'user-2', status: 'DRAFT' },
+      { slot_id: 'slot-1', status: 'SUBMITTED' },
+      { slot_id: 'slot-2', status: 'SUBMITTED' },
+      { slot_id: 'slot-3', status: 'DRAFT' },
     ],
     error: null,
   }

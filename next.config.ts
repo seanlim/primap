@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  pageExtensions: ['ts', 'tsx', 'md', 'mdx'],
+  turbopack: {
+    rules: {
+      '*.mdx': {
+        loaders: [{ loader: '@mdx-js/loader' }],
+        as: '*.js',
+      },
+    },
+  },
   headers: async () => [
     {
       source: '/sw.js',

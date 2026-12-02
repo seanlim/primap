@@ -280,3 +280,7 @@ Optional additional checks:
 - Map features use OneMap tiles and require no access token.
 - Email features require `RESEND_API_KEY` only if email delivery itself is being evaluated.
 - `vercel.json` pins Vercel Functions to `bom1` (Mumbai, `ap-south-1`), matching the production Supabase database region. The default `iad1` added ~500 ms of round-trip time to every Supabase call. On a deployed dynamic route, the `x-vercel-id` response header should start with `bom1::`.
+
+## License
+
+The project's source code is licensed under the MIT License; see [LICENSE](LICENSE). Third-party assets and data remain subject to their own license terms.

@@ -22,6 +22,8 @@ function escapeHtml(value: string | null | undefined): string {
     .replace(/'/g, '&#39;');
 }
 
+const APP_URL = () => process.env.NEXT_PUBLIC_APP_URL || 'https://primap.org';
+
 // Helper to wrap content in a basic HTML template
 function wrapHtml(content: string) {
   return `
@@ -38,10 +40,11 @@ function wrapHtml(content: string) {
       </head>
       <body>
         <div class="container">
+          <img src="${APP_URL()}/brand/rblwg-logo-white.png" alt="Raffles&#39; Banded Langur Working Group logo" width="96" style="display: block; margin-bottom: 12px;" />
           <div class="header">Primap Notification</div>
           ${content}
           <div class="footer">
-            <p>This is an automated message from the Primap system.</p>
+            <p>This is an automated message from Primap, run by the Raffles&#39; Banded Langur Working Group.</p>
           </div>
         </div>
       </body>
@@ -67,8 +70,6 @@ async function sendEmail(to: string, subject: string, html: string, idempotencyK
     return false;
   }
 }
-
-const APP_URL = () => process.env.NEXT_PUBLIC_APP_URL || 'https://primap.org';
 
 export interface WalkEmailParticipant {
   fullName: string | null

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
 import { withTimeout } from '@/lib/utils/with-timeout'
 import { Eye, EyeOff } from 'lucide-react'
+import { RblwgLogo, RBLWG_NAME } from '@/components/brand/rblwg-logo'
 
 type PasswordInputProps = {
   label: string
@@ -129,10 +130,12 @@ export default function LoginPage() {
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
       <div className="bg-white p-8 rounded-2xl shadow-lg max-w-sm w-full">
         <div className="text-center mb-8">
+          <RblwgLogo className="mx-auto mb-4 h-20 w-auto" />
           <h1 className="text-3xl font-bold text-green-700">Primap</h1>
           <p className="text-gray-500 mt-2 text-sm">
             Primate Survey Walks Platform
           </p>
+          <p className="text-gray-400 mt-1 text-xs">by the {RBLWG_NAME}</p>
         </div>
 
         <button

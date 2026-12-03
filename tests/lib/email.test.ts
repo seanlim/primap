@@ -617,3 +617,23 @@ describe('email utilities', () => {
     })
   })
 })
+
+describe('email branding', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env.RESEND_API_KEY = 'test-key'
+    process.env.NEXT_PUBLIC_APP_URL = 'https://www.primap.app'
+  })
+
+  afterEach(() => {
+    delete process.env.RESEND_API_KEY
+    delete process.env.NEXT_PUBLIC_APP_URL
+  })
+
+  it('heads every email with the white-background RBLWG logo, since mail clients may not render transparency', async () => {
+    await sendAccountApprovedEmail('volunteer@example.test', 'Vee')
+    const html: string = mockSend.mock.calls[0][0].html
+    expect(html).toContain('src="https://www.primap.app/brand/rblwg-logo-white.png"')
+    expect(html).toContain("alt=\"Raffles&#39; Banded Langur Working Group logo\"")
+  })
+})

@@ -34,6 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# supabase seed: a dump of a dev database holds real accounts
+supabase/seed.sql
+
 # vercel
 .vercel
 

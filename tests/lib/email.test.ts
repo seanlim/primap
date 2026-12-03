@@ -636,7 +636,7 @@ describe('email branding', () => {
   it('heads every email with the white-background RBLWG logo, since mail clients may not render transparency', async () => {
     await sendAccountApprovedEmail('volunteer@example.test', 'Vee')
     const html: string = mockSend.mock.calls[0][0].html
-    expect(html).toContain('src="https://www.primap.app/brand/rblwg-logo-white.png"')
+    expect(html).toContain('src="https://www.primap.app/brand/rblwg-logo-white.jpg"')
     expect(html).toContain("alt=\"Raffles&#39; Banded Langur Working Group logo\"")
   })
 })

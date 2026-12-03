@@ -40,7 +40,7 @@ function wrapHtml(content: string) {
       </head>
       <body>
         <div class="container">
-          <img src="${APP_URL()}/brand/rblwg-logo-white.png" alt="Raffles&#39; Banded Langur Working Group logo" width="96" style="display: block; margin-bottom: 12px;" />
+          <img src="${APP_URL()}/brand/rblwg-logo-white.jpg" alt="Raffles&#39; Banded Langur Working Group logo" width="96" style="display: block; margin-bottom: 12px;" />
           <div class="header">Primap Notification</div>
           ${content}
           <div class="footer">

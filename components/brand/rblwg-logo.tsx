@@ -4,7 +4,7 @@ export const RBLWG_NAME = "Raffles' Banded Langur Working Group"
 
 const LOGO_FILES = {
   transparent: '/brand/rblwg-logo.png',
-  white: '/brand/rblwg-logo-white.png',
+  white: '/brand/rblwg-logo-white.jpg',
 } as const
 
 /**
@@ -22,8 +22,8 @@ export function RblwgLogo({
     <Image
       src={LOGO_FILES[variant]}
       alt={`${RBLWG_NAME} logo`}
-      width={240}
-      height={240}
+      width={480}
+      height={157}
       className={`object-contain ${className}`}
       priority
     />

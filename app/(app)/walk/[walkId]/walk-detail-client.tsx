@@ -480,10 +480,6 @@ export function WalkDetailClient({
         busy={isSigningIndemnity}
         error={indemnityError}
         onAcknowledge={handleSignIndemnity}
-        onDismiss={() => {
-          setIndemnityError('')
-          setShowIndemnityDialog(false)
-        }}
       />
 
       <ConfirmationDialog

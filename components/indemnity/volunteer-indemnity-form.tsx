@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 
 // Change the form's wording here; every place volunteers sign it renders this.
 export const VOLUNTEER_INDEMNITY_TITLE = 'Volunteer Acknowledgement and Indemnity Form'
@@ -54,13 +55,17 @@ interface VolunteerIndemnityDialogProps {
   busy: boolean
   error: string
   onAcknowledge: () => void
-  onDismiss: () => void
 }
 
+const subscribeToNothing = () => () => {}
+
 export function VolunteerIndemnityDialog({ open, ...props }: VolunteerIndemnityDialogProps) {
+  // The server has no document to portal into, so the dialog appears once the page hydrates.
+  const isClient = useSyncExternalStore(subscribeToNothing, () => true, () => false)
   // Mounting only while open gives each opening a fresh, unticked agreement.
-  if (!open) return null
-  return <OpenIndemnityDialog {...props} />
+  if (!open || !isClient) return null
+  // Page content animates with a CSS transform, which would trap a fixed overlay inside it.
+  return createPortal(<OpenIndemnityDialog {...props} />, document.body)
 }
 
 function OpenIndemnityDialog({
@@ -68,28 +73,26 @@ function OpenIndemnityDialog({
   busy,
   error,
   onAcknowledge,
-  onDismiss,
 }: Omit<VolunteerIndemnityDialogProps, 'open'>) {
   const titleId = useId()
   const [agreed, setAgreed] = useState(false)
-  const dismissRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    dismissRef.current?.focus()
+    dialogRef.current?.focus()
   }, [])
 
+  // z-40 keeps the sidebar and bottom navigation (z-50) above the backdrop, so leaving the page stays possible.
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onKeyDown={event => {
-        if (event.key === 'Escape' && !busy) onDismiss()
-      }}
-    >
-      <div className="fixed inset-0 bg-black/50" onClick={() => !busy && onDismiss()} />
-      <div className="relative mx-4 flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 pb-24 md:pb-4 md:pl-68">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="flex max-h-full w-full max-w-lg flex-col rounded-2xl bg-white shadow-xl outline-none"
+      >
         <div className="border-b border-gray-100 p-6 pb-4">
           <h3 id={titleId} className="text-lg font-semibold text-gray-900">{VOLUNTEER_INDEMNITY_TITLE}</h3>
           <p className="mt-1 text-xs text-gray-500">
@@ -100,21 +103,12 @@ function OpenIndemnityDialog({
           <VolunteerIndemnityForm agreed={agreed} onAgreedChange={setAgreed} disabled={busy} />
           {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</p>}
         </div>
-        <div className="flex gap-3 border-t border-gray-100 p-6 pt-4">
-          <button
-            ref={dismissRef}
-            type="button"
-            onClick={onDismiss}
-            disabled={busy}
-            className="flex-1 rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Not now
-          </button>
+        <div className="border-t border-gray-100 p-6 pt-4">
           <button
             type="button"
             onClick={onAcknowledge}
             disabled={busy || !agreed}
-            className="flex-1 rounded-xl bg-green-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-green-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? 'Signing…' : 'Sign and continue'}
           </button>

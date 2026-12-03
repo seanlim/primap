@@ -37,12 +37,14 @@ describe('RoundIndemnityPrompt', () => {
     expect(mockRefresh).toHaveBeenCalled()
   })
 
-  it('moves to the next unsigned round when the volunteer chooses not now', () => {
-    render(<RoundIndemnityPrompt rounds={rounds} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  it('asks for the next unsigned round once the refreshed page drops the signed one', () => {
+    const { rerender } = render(<RoundIndemnityPrompt rounds={rounds} />)
+    fireEvent.click(screen.getByRole('checkbox'))
+
+    rerender(<RoundIndemnityPrompt rounds={[rounds[1]]} />)
+
     expect(screen.getByRole('dialog')).toHaveTextContent('Round B')
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
   })
 
   it('stays closed when every open round is signed', () => {

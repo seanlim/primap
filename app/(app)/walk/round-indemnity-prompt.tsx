@@ -6,12 +6,11 @@ import { acknowledgeRoundIndemnity } from '@/lib/actions/indemnity-actions'
 import { VolunteerIndemnityDialog } from '@/components/indemnity/volunteer-indemnity-form'
 
 export function RoundIndemnityPrompt({ rounds }: { rounds: { id: string; name: string }[] }) {
-  const [dismissedRoundIds, setDismissedRoundIds] = useState<string[]>([])
   const [error, setError] = useState('')
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
 
-  const round = rounds.find(candidate => !dismissedRoundIds.includes(candidate.id))
+  const round = rounds[0]
   if (!round) return null
 
   const acknowledge = () => {
@@ -34,10 +33,6 @@ export function RoundIndemnityPrompt({ rounds }: { rounds: { id: string; name: s
       busy={isPending}
       error={error}
       onAcknowledge={acknowledge}
-      onDismiss={() => {
-        setError('')
-        setDismissedRoundIds(current => [...current, round.id])
-      }}
     />
   )
 }

@@ -8,7 +8,6 @@ function renderDialog(overrides: Partial<Parameters<typeof VolunteerIndemnityDia
     busy: false,
     error: '',
     onAcknowledge: vi.fn(),
-    onDismiss: vi.fn(),
     ...overrides,
   }
   render(<VolunteerIndemnityDialog {...props} />)
@@ -37,11 +36,27 @@ describe('VolunteerIndemnityDialog', () => {
     expect(props.onAcknowledge).toHaveBeenCalledTimes(1)
   })
 
-  it('lets the volunteer close it without signing', () => {
-    const props = renderDialog()
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    expect(props.onDismiss).toHaveBeenCalledTimes(1)
-    expect(props.onAcknowledge).not.toHaveBeenCalled()
+  // Signing is required to take part, so the only way out is leaving the page through the navigation.
+  it('offers no way to close it without signing', () => {
+    renderDialog()
+    const dialog = screen.getByRole('dialog')
+
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('button').map(button => button.textContent)).toEqual(['Sign and continue'])
+  })
+
+  // Page content animates with a CSS transform, which would confine a fixed overlay to that content box.
+  it('renders outside the page content so its backdrop covers the whole screen', () => {
+    const { container } = render(
+      <div style={{ transform: 'translateY(0)' }}>
+        <VolunteerIndemnityDialog open roundName="Round 2027A" busy={false} error="" onAcknowledge={vi.fn()} />
+      </div>
+    )
+    const dialog = screen.getByRole('dialog')
+    expect(container).not.toContainElement(dialog)
+    expect(document.body).toContainElement(dialog)
   })
 
   it('shows a failed signing attempt', () => {

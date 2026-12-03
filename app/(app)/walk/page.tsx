@@ -210,14 +210,6 @@ export default async function WalkPage({
       .not('indemnity_acknowledged_at', 'is', null),
   ])
 
-  const signedRoundIds = new Set((signedRequirements || []).map((requirement) => requirement.round_id))
-  const unsignedOpenRounds = profile?.role === 'VOLUNTEER'
-    ? [...(rounds || [])]
-        .reverse()
-        .filter((round) => !signedRoundIds.has(round.id))
-        .map((round) => ({ id: round.id, name: round.name }))
-    : []
-
   const roundMetaById = new Map<string, RoundMeta>(
     (rounds || []).map((round) => [
       round.id,
@@ -230,6 +222,10 @@ export default async function WalkPage({
     ])
   )
   const currentRound = findCurrentRound(rounds || [])
+  const signedRoundIds = new Set((signedRequirements || []).map((requirement) => requirement.round_id))
+  const unsignedCurrentRound = profile?.role === 'VOLUNTEER' && currentRound && !signedRoundIds.has(currentRound.id)
+    ? { id: currentRound.id, name: currentRound.name }
+    : null
 
   const allUpcomingSlots = ((slotsResult.data || []) as WalkSlot[])
     .filter((slot) => !hasWalkStarted(slot.walk_date, slot.start_time))
@@ -289,7 +285,7 @@ export default async function WalkPage({
   return (
     <div className="space-y-6 animate-fade-in">
       <h1 className="text-2xl font-bold text-gray-900">Walks</h1>
-      <RoundIndemnityPrompt rounds={unsignedOpenRounds} />
+      <RoundIndemnityPrompt round={unsignedCurrentRound} />
 
       {/* Filters */}
       <WalkFilters />

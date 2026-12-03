@@ -16,17 +16,17 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const rounds = [{ id: 'round-a', name: 'Round A' }, { id: 'round-b', name: 'Round B' }]
+const round = { id: 'round-a', name: 'Round A' }
 
 describe('RoundIndemnityPrompt', () => {
-  it('opens by itself for the first open round the volunteer has not signed', () => {
-    render(<RoundIndemnityPrompt rounds={rounds} />)
+  it('opens by itself for the round it is given', () => {
+    render(<RoundIndemnityPrompt round={round} />)
     expect(screen.getByRole('dialog')).toHaveTextContent('Round A')
   })
 
-  it('records the signature for that round and refreshes so the next unsigned round can follow', async () => {
+  it('records the signature for that round and refreshes the page', async () => {
     mockAcknowledge.mockResolvedValue({ success: true })
-    render(<RoundIndemnityPrompt rounds={rounds} />)
+    render(<RoundIndemnityPrompt round={round} />)
 
     fireEvent.click(screen.getByRole('checkbox'))
     await act(async () => {
@@ -37,18 +37,14 @@ describe('RoundIndemnityPrompt', () => {
     expect(mockRefresh).toHaveBeenCalled()
   })
 
-  it('asks for the next unsigned round once the refreshed page drops the signed one', () => {
-    const { rerender } = render(<RoundIndemnityPrompt rounds={rounds} />)
-    fireEvent.click(screen.getByRole('checkbox'))
-
-    rerender(<RoundIndemnityPrompt rounds={[rounds[1]]} />)
-
-    expect(screen.getByRole('dialog')).toHaveTextContent('Round B')
-    expect(screen.getByRole('checkbox')).not.toBeChecked()
+  it('closes once the refreshed page reports the round as signed', () => {
+    const { rerender } = render(<RoundIndemnityPrompt round={round} />)
+    rerender(<RoundIndemnityPrompt round={null} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('stays closed when every open round is signed', () => {
-    render(<RoundIndemnityPrompt rounds={[]} />)
+  it('stays closed when there is no round to sign', () => {
+    render(<RoundIndemnityPrompt round={null} />)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

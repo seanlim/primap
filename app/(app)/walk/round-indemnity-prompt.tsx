@@ -5,12 +5,11 @@ import { useRouter } from 'next/navigation'
 import { acknowledgeRoundIndemnity } from '@/lib/actions/indemnity-actions'
 import { VolunteerIndemnityDialog } from '@/components/indemnity/volunteer-indemnity-form'
 
-export function RoundIndemnityPrompt({ rounds }: { rounds: { id: string; name: string }[] }) {
+export function RoundIndemnityPrompt({ round }: { round: { id: string; name: string } | null }) {
   const [error, setError] = useState('')
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
 
-  const round = rounds[0]
   if (!round) return null
 
   const acknowledge = () => {

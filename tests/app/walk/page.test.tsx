@@ -238,10 +238,14 @@ describe('WalkPage', () => {
   })
 
   describe('round indemnity prompt', () => {
-    function mockOpenRound(role: string, signedRoundIds: string[]) {
+    const CURRENT_ROUND = { id: 'round-1', name: 'Round Alpha', status: 'OPEN', start_date: '2026-04-01', end_date: '2026-04-30' }
+    const ENDED_OPEN_ROUND = { id: 'round-0', name: 'Round Zero', status: 'OPEN', start_date: '2026-01-01', end_date: '2026-03-31' }
+    const UPCOMING_ROUND = { id: 'round-2', name: 'Round Beta', status: 'OPEN', start_date: '2026-05-01', end_date: '2026-05-31' }
+
+    function mockOpenRound(role: string, signedRoundIds: string[], rounds = [CURRENT_ROUND]) {
       mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } })
       const results: Record<string, unknown> = {
-        survey_rounds: [{ id: 'round-1', name: 'Round Alpha', status: 'OPEN', start_date: '2026-04-01', end_date: '2026-04-30' }],
+        survey_rounds: rounds,
         walk_slots: [],
         slot_memberships: [],
         profiles: { role },
@@ -256,6 +260,20 @@ describe('WalkPage', () => {
       mockOpenRound('VOLUNTEER', [])
       render(await WalkPage({ searchParams: Promise.resolve({}) }))
       expect(screen.getByRole('dialog', { name: 'Volunteer Acknowledgement and Indemnity Form' })).toHaveTextContent('Round Alpha')
+    })
+
+    // Admins may leave an ended round open or open the next one early; the prompt is for the round under way.
+    it('asks only for the current round when other rounds are also open', async () => {
+      mockOpenRound('VOLUNTEER', [], [UPCOMING_ROUND, CURRENT_ROUND, ENDED_OPEN_ROUND])
+      render(await WalkPage({ searchParams: Promise.resolve({}) }))
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      expect(screen.getByRole('dialog')).toHaveTextContent('Round Alpha')
+    })
+
+    it('does not ask when no open round is under way today', async () => {
+      mockOpenRound('VOLUNTEER', [], [UPCOMING_ROUND, ENDED_OPEN_ROUND])
+      render(await WalkPage({ searchParams: Promise.resolve({}) }))
+      expect(screen.queryByRole('dialog')).toBeNull()
     })
 
     it('does not ask again once the volunteer has signed for the round', async () => {

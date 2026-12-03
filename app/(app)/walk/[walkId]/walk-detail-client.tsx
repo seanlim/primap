@@ -322,7 +322,7 @@ export function WalkDetailClient({
                 <div>
                   <p className="text-sm font-semibold text-amber-900">Guardian details for this round</p>
                   <p className="mt-1 text-xs text-amber-800">
-                    Your guardian will receive walk reminders and must accompany you on each walk.
+                    Your guardian must accompany you on each walk. When you join a walk, your guardian is signed up for it too, so it needs a free place for both of you.
                   </p>
                 </div>
                 <label className="block text-xs font-medium text-gray-700">

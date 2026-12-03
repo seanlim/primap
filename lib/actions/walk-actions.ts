@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import {
+  sendGuardianWalkJoinedEmail,
+  sendMinorRemovedFromWalkEmail,
   sendWalkCancellationEmail,
   sendWalkParticipantUpdateEmail,
   type WalkEmailParticipant,
@@ -49,7 +51,7 @@ export async function joinWalk(walkId: string) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('phone_number, birth_month, role')
+    .select('phone_number, birth_month, role, full_name')
     .eq('id', user.id)
     .single()
 
@@ -167,6 +169,29 @@ export async function joinWalk(walkId: string) {
   }
 
   const warnings: string[] = []
+  const slotInfo = { date: slot.walk_date, time: slot.start_time, location: slot.location_name }
+
+  const joined = data as { guardian_user_id?: string | null; guardian_joined?: boolean }
+  if (joined.guardian_user_id) {
+    try {
+      const { data: guardianProfile } = await createAdminClient()
+        .from('profiles')
+        .select('full_name, email')
+        .eq('id', joined.guardian_user_id)
+        .single()
+      if (guardianProfile?.email) {
+        await sendGuardianWalkJoinedEmail(guardianProfile.email, {
+          guardianName: guardianProfile.full_name,
+          volunteerName: profile?.full_name || user.email || 'Your volunteer',
+          slotInfo,
+          guardianJoined: Boolean(joined.guardian_joined),
+        })
+      }
+    } catch (err) {
+      console.error('Error emailing guardian after minor joined:', err)
+      warnings.push('Joined successfully, but failed to notify your guardian.')
+    }
+  }
 
   if (isLateCancellationActive(slot.reminder_sent_at)) {
     try {
@@ -257,6 +282,7 @@ export async function cancelWalk(walkId: string, cancellationReason?: string) {
     error?: string
     deleted_draft_count?: number
     file_paths?: string[]
+    removed_minor_ids?: string[]
   } | null
   if (!result || typeof result !== 'object') {
     return { error: 'Unexpected cancellation response.' }
@@ -279,18 +305,17 @@ export async function cancelWalk(walkId: string, cancellationReason?: string) {
     }
   }
 
+  const { data: cancellingProfile } = await supabase
+    .from('profiles')
+    .select('full_name, email')
+    .eq('id', user.id)
+    .single()
+
   // Notify other members
   try {
-    // 1. Get cancelling user info
-    const { data: cancellingProfile } = await supabase
-      .from('profiles')
-      .select('full_name, email')
-      .eq('id', user.id)
-      .single()
-
     const cancellingName = cancellingProfile?.full_name || cancellingProfile?.email || 'A volunteer'
 
-    // 2. Get other active members
+    // Get other active members
     const participants = await getActiveParticipantContacts(supabase, walkId)
     if (participants.length > 0) {
       const recipients = participants.map((participant) => participant.email)
@@ -323,6 +348,30 @@ export async function cancelWalk(walkId: string, cancellationReason?: string) {
   } catch (err) {
     console.error('Error sending cancellation emails:', err)
     warnings.push('Cancelled successfully, but failed to notify other members.')
+  }
+
+  const removedMinorIds = Array.isArray(result.removed_minor_ids)
+    ? result.removed_minor_ids.filter((id): id is string => typeof id === 'string')
+    : []
+  if (removedMinorIds.length > 0) {
+    try {
+      const { data: minors } = await createAdminClient()
+        .from('profiles')
+        .select('full_name, email')
+        .in('id', removedMinorIds)
+      const guardianName = cancellingProfile?.full_name || cancellingProfile?.email || 'Your guardian'
+      for (const minor of minors ?? []) {
+        if (!minor.email) continue
+        await sendMinorRemovedFromWalkEmail(minor.email, {
+          volunteerName: minor.full_name,
+          guardianName,
+          slotInfo: { date: slot.walk_date, time: slot.start_time, location: slot.location_name },
+        })
+      }
+    } catch (err) {
+      console.error('Error emailing minors removed with their guardian:', err)
+      warnings.push('Cancelled successfully, but failed to notify the volunteers you accompany.')
+    }
   }
 
   revalidatePath('/walk')

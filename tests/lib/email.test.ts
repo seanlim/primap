@@ -23,6 +23,8 @@ import {
   sendReportReminderEmail,
   sendReportSubmittedEmail,
   sendGuardianAddedEmail,
+  sendGuardianWalkJoinedEmail,
+  sendMinorRemovedFromWalkEmail,
 } from '@/lib/email'
 
 describe('email utilities', () => {
@@ -669,5 +671,49 @@ describe('sendGuardianAddedEmail', () => {
     expect(message.html).toContain('create a Primap account')
     expect(message.html).toContain('an admin will review')
     expect(message.html).toContain('accompany them on every walk')
+    expect(message.html).toContain('you are signed up for it too')
+  })
+})
+
+describe('guardian accompaniment emails', () => {
+  const slot = { date: '2099-01-01', time: '08:00', location: 'Rifle <Range>' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env.RESEND_API_KEY = 'test-key'
+  })
+
+  afterEach(() => {
+    delete process.env.RESEND_API_KEY
+  })
+
+  it('tells the guardian their minor joined and that they were signed up too', async () => {
+    await sendGuardianWalkJoinedEmail('pat@example.test', {
+      guardianName: 'Pat', volunteerName: 'Mia', slotInfo: slot, guardianJoined: true,
+    })
+    const message = mockSend.mock.calls[0][0]
+    expect(message.to).toBe('pat@example.test')
+    expect(message.subject).toBe('Mia joined a survey walk')
+    expect(message.html).toContain('Rifle &lt;Range&gt;')
+    expect(message.html).toContain('You have been signed up for this walk too')
+  })
+
+  it('reminds an already-joined guardian that their minor now depends on them', async () => {
+    await sendGuardianWalkJoinedEmail('pat@example.test', {
+      guardianName: 'Pat', volunteerName: 'Mia', slotInfo: slot, guardianJoined: false,
+    })
+    expect(mockSend.mock.calls[0][0].html).toContain('You are already signed up for this walk')
+    expect(mockSend.mock.calls[0][0].html).toContain('Mia will be removed from it too')
+  })
+
+  it('tells a minor they were removed because their guardian cancelled', async () => {
+    await sendMinorRemovedFromWalkEmail('mia@example.test', {
+      volunteerName: 'Mia', guardianName: 'Pat', slotInfo: slot,
+    })
+    const message = mockSend.mock.calls[0][0]
+    expect(message.to).toBe('mia@example.test')
+    expect(message.subject).toBe('You have been removed from a survey walk')
+    expect(message.html).toContain('Pat cancelled')
+    expect(message.html).toContain('Rifle &lt;Range&gt;')
   })
 })

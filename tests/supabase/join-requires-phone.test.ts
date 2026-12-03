@@ -12,6 +12,7 @@ const userWithBlankPhone = '44444444-4444-4444-8444-444444444444'
 const minorWithoutRequirements = '55555555-5555-4555-8555-555555555555'
 const minorWithRequirements = '66666666-6666-4666-8666-666666666666'
 const roundId = '77777777-7777-4777-8777-777777777777'
+const guardianOfMinor = '88888888-8888-4888-8888-888888888888'
 
 function extractFunction(sql: string, name: string): string {
   const pattern = new RegExp(
@@ -27,8 +28,11 @@ beforeAll(async () => {
   db = new PGlite()
   await db.exec(`
     create type public.user_role as enum ('VOLUNTEER', 'ADMIN');
+    create type public.user_status as enum ('PENDING', 'ACTIVE', 'REJECTED', 'DISABLED');
     create table profiles (
       id uuid primary key,
+      email text,
+      status public.user_status not null default 'ACTIVE',
       phone_number text,
       birth_month date,
       role public.user_role not null default 'VOLUNTEER'
@@ -74,7 +78,7 @@ beforeAll(async () => {
   )
   await db.exec(extractFunction(guardianMigration, 'is_minor_at_round_start'))
   const latestJoinMigration = readFileSync(
-    resolve('supabase/migrations/20261203100000_admin_acknowledged_guardian_assignment.sql'),
+    resolve('supabase/migrations/20261203110000_guardian_walk_accompaniment.sql'),
     'utf8'
   )
   await db.exec(extractFunction(latestJoinMigration, 'join_slot_with_observation'))
@@ -97,6 +101,8 @@ beforeEach(async () => {
     minorWithoutRequirements,
     minorWithRequirements,
   ])
+  await db.query(`insert into profiles (id, email, phone_number, birth_month)
+    values ($1, 'guardian@example.com', '+6591234569', '1980-01-01')`, [guardianOfMinor])
   await db.query('insert into survey_rounds (id, start_date) values ($1, $2)', [roundId, '2026-04-01'])
   await db.query('insert into walk_slots (id, max_volunteers, round_id) values ($1, 3, $2)', [slotId, roundId])
   await db.query(`insert into round_participation_requirements (round_id, user_id, indemnity_acknowledged_at)

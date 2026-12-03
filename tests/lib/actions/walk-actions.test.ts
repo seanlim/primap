@@ -43,10 +43,17 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/email', () => ({
   sendWalkCancellationEmail: vi.fn(),
   sendWalkParticipantUpdateEmail: vi.fn(),
+  sendGuardianWalkJoinedEmail: vi.fn(async () => true),
+  sendMinorRemovedFromWalkEmail: vi.fn(async () => true),
 }))
 
 import { joinWalk, cancelWalk } from '@/lib/actions/walk-actions'
-import { sendWalkCancellationEmail, sendWalkParticipantUpdateEmail } from '@/lib/email'
+import {
+  sendGuardianWalkJoinedEmail,
+  sendMinorRemovedFromWalkEmail,
+  sendWalkCancellationEmail,
+  sendWalkParticipantUpdateEmail,
+} from '@/lib/email'
 
 const SIGNED_REQUIREMENT = { indemnity_acknowledged_at: '2026-01-01T00:00:00Z' }
 
@@ -78,7 +85,7 @@ function setupUser(userId = 'user-1') {
 
 function mockProfilePhone(
   phone: string | null = '+6591234567',
-  overrides: { birth_month?: string | null; role?: string } = {}
+  overrides: { birth_month?: string | null; role?: string; full_name?: string | null } = {}
 ) {
   methods.single.mockResolvedValueOnce({
     data: { phone_number: phone, birth_month: '2000-01-01', role: 'VOLUNTEER', ...overrides },
@@ -122,6 +129,7 @@ function setupCancelMocks(overrides?: {
     error?: string
     deleted_draft_count?: number
     file_paths?: string[]
+    removed_minor_ids?: string[]
   } | null
   rpcError?: { message: string } | null
   storageError?: { message: string } | null
@@ -319,6 +327,45 @@ describe('walk-actions', () => {
       expect(mockSupabase.rpc).not.toHaveBeenCalled()
     })
 
+    it('emails the guardian when a minor joins, since the guardian is signed up with them', async () => {
+      setupUser()
+      mockProfilePhone('+6591234567', { birth_month: '2010-05-01', full_name: 'Mia Minor' })
+      mockJoinableSlot()
+      methods.maybeSingle.mockResolvedValueOnce({
+        data: {
+          ...SIGNED_REQUIREMENT,
+          guardian_name: 'Pat',
+          guardian_email: 'pat@example.com',
+          guardian_accompaniment_acknowledged_at: '2026-01-01T00:00:00Z',
+          guardian_assignment_acknowledged_at: '2026-01-02T00:00:00Z',
+        },
+        error: null,
+      })
+      mockSupabase.rpc.mockResolvedValue({
+        data: { success: true, guardian_user_id: 'guardian-1', guardian_joined: true },
+        error: null,
+      })
+      methods.single.mockResolvedValueOnce({ data: { full_name: 'Pat G', email: 'pat@example.com' }, error: null })
+
+      expect(await joinWalk('slot-1')).toEqual({ success: true })
+      expect(sendGuardianWalkJoinedEmail).toHaveBeenCalledWith('pat@example.com', {
+        guardianName: 'Pat G',
+        volunteerName: 'Mia Minor',
+        slotInfo: { date: '2099-04-15', time: '08:00', location: 'Bukit Timah' },
+        guardianJoined: true,
+      })
+    })
+
+    it('does not email a guardian when an adult joins', async () => {
+      setupUser()
+      mockProfilePhone()
+      mockJoinableSlot()
+      mockSupabase.rpc.mockResolvedValue({ data: { success: true, guardian_user_id: null }, error: null })
+
+      expect(await joinWalk('slot-1')).toEqual({ success: true })
+      expect(sendGuardianWalkJoinedEmail).not.toHaveBeenCalled()
+    })
+
     // TC-UNIT-WALK-01 (UC-03): Successful sign up for a walk slot
     it('calls RPC and returns success', async () => {
       setupUser()
@@ -483,6 +530,36 @@ describe('walk-actions', () => {
       expect(revalidatePath).toHaveBeenCalledWith('/report')
       expect(revalidatePath).toHaveBeenCalledWith('/report/slot-1')
       expect(revalidatePath).toHaveBeenCalledWith('/profile')
+    })
+
+    it('emails each minor who was removed because their guardian cancelled', async () => {
+      setupUser('guardian-1')
+      setupCancelMocks({
+        rpcResult: { success: true, deleted_draft_count: 0, file_paths: [], removed_minor_ids: ['minor-1'] },
+        profile: { full_name: 'Pat G', email: 'pat@example.com' },
+        otherMembers: [],
+      })
+      mockAdminSupabase.from.mockImplementation(() => ({
+        select: () => ({
+          in: vi.fn().mockResolvedValue({ data: [{ full_name: 'Mia Minor', email: 'mia@example.com' }], error: null }),
+        }),
+      }))
+
+      expect(await cancelWalk('slot-1')).toEqual({ success: true })
+      expect(sendMinorRemovedFromWalkEmail).toHaveBeenCalledWith('mia@example.com', {
+        volunteerName: 'Mia Minor',
+        guardianName: 'Pat G',
+        slotInfo: { date: '2026-04-15', time: '08:00', location: 'Central Park' },
+      })
+    })
+
+    it('does not email anyone extra when no minor was removed', async () => {
+      setupUser()
+      setupCancelMocks()
+
+      await cancelWalk('slot-1')
+
+      expect(sendMinorRemovedFromWalkEmail).not.toHaveBeenCalled()
     })
 
     it('returns error when DB update fails', async () => {

@@ -29,6 +29,10 @@ beforeAll(async () => {
   await db.exec(`
     create type public.user_role as enum ('VOLUNTEER', 'ADMIN');
     create type public.user_status as enum ('PENDING', 'ACTIVE', 'REJECTED', 'DISABLED');
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
     create table profiles (
       id uuid primary key,
       email text,
@@ -78,7 +82,7 @@ beforeAll(async () => {
   )
   await db.exec(extractFunction(guardianMigration, 'is_minor_at_round_start'))
   const latestJoinMigration = readFileSync(
-    resolve('supabase/migrations/20261203110000_guardian_walk_accompaniment.sql'),
+    resolve('supabase/migrations/20261203120000_join_slot_caller_check.sql'),
     'utf8'
   )
   await db.exec(extractFunction(latestJoinMigration, 'join_slot_with_observation'))
@@ -114,6 +118,7 @@ beforeEach(async () => {
 })
 
 async function join(userId: string) {
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId])
   const result = await db.query<{ result: Record<string, unknown> }>(
     'select public.join_slot_with_observation($1, $2) as result',
     [slotId, userId]

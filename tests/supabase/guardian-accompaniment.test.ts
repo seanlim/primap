@@ -13,6 +13,7 @@ const adult = '44444444-4444-4444-8444-444444444444'
 const otherMinor = '55555555-5555-4555-8555-555555555555'
 
 const MIGRATION = 'supabase/migrations/20261203110000_guardian_walk_accompaniment.sql'
+const JOIN_MIGRATION = 'supabase/migrations/20261203120000_join_slot_caller_check.sql'
 
 function extractFunction(sql: string, name: string): string {
   const match = sql.match(new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\$\\$;`, 'i'))
@@ -74,7 +75,10 @@ beforeAll(async () => {
   const guardianMigration = readFileSync(resolve('supabase/migrations/20261106120000_minor_guardian_workflow.sql'), 'utf8')
   await db.exec(extractFunction(guardianMigration, 'is_minor_at_round_start'))
   const migration = readFileSync(resolve(MIGRATION), 'utf8')
-  await db.exec(extractFunction(migration, 'join_slot_with_observation'))
+  const joinMigration = readFileSync(resolve(JOIN_MIGRATION), 'utf8')
+  await db.exec(extractFunction(joinMigration, 'join_slot_with_observation'))
+  await db.exec('create role anon; create role authenticated')
+  await db.exec(joinMigration.match(/revoke[^;]*;|grant[^;]*;/gi)!.join('\n'))
   await db.exec(extractFunction(migration, 'cancel_slot_with_draft_cleanup'))
 }, 30_000)
 
@@ -103,12 +107,19 @@ beforeEach(async () => {
     where user_id = $1`, [otherMinor])
 })
 
-async function join(userId: string) {
+async function signInAs(userId: string | null) {
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId ?? ''])
+}
+
+async function joinAs(callerId: string | null, userId: string) {
+  await signInAs(callerId)
   const result = await db.query<{ result: Record<string, unknown> }>(
     'select public.join_slot_with_observation($1, $2) as result', [slotId, userId]
   )
   return result.rows[0].result
 }
+
+const join = (userId: string) => joinAs(userId, userId)
 
 async function cancelAs(userId: string) {
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId])
@@ -211,5 +222,35 @@ describe('cancelling a walk', () => {
     await cancelAs(guardian)
 
     expect(await activeMembers()).toEqual([adult, otherMinor].sort())
+  })
+})
+
+// The function runs with elevated rights and is reachable from the public API, so it must only act for its caller.
+describe('who may call join_slot_with_observation', () => {
+  it('refuses to sign up someone other than the signed-in volunteer', async () => {
+    expect(await joinAs(adult, minor)).toEqual({
+      error: 'You can only join walks for yourself.',
+      code: 'NOT_ALLOWED',
+    })
+    expect(await activeMembers()).toEqual([])
+  })
+
+  it('refuses callers who are not signed in', async () => {
+    expect(await joinAs(null, adult)).toMatchObject({ code: 'NOT_ALLOWED' })
+    expect(await activeMembers()).toEqual([])
+  })
+
+  it('cannot be called with the public anon key', async () => {
+    const result = await db.query<{ allowed: boolean }>(
+      "select has_function_privilege('anon', 'public.join_slot_with_observation(uuid, uuid)', 'execute') as allowed"
+    )
+    expect(result.rows[0].allowed).toBe(false)
+  })
+
+  it('stays callable by signed-in users', async () => {
+    const result = await db.query<{ allowed: boolean }>(
+      "select has_function_privilege('authenticated', 'public.join_slot_with_observation(uuid, uuid)', 'execute') as allowed"
+    )
+    expect(result.rows[0].allowed).toBe(true)
   })
 })

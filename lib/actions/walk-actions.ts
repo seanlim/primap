@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import {
+  sendGuardianWalkJoinedEmail,
+  sendMinorRemovedFromWalkEmail,
   sendWalkCancellationEmail,
   sendWalkParticipantUpdateEmail,
   type WalkEmailParticipant,
@@ -49,7 +51,7 @@ export async function joinWalk(walkId: string) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('phone_number, birth_month, role')
+    .select('phone_number, birth_month, role, full_name')
     .eq('id', user.id)
     .single()
 
@@ -78,7 +80,6 @@ export async function joinWalk(walkId: string) {
       id: string
       status?: string
       start_date: string
-      minor_workshop_required: boolean
     } | null
     slot_memberships: Array<{ user_id: string; status: string }>
   }
@@ -92,7 +93,7 @@ export async function joinWalk(walkId: string) {
       start_time,
       max_volunteers,
       round_id,
-      survey_rounds (id, status, start_date, minor_workshop_required),
+      survey_rounds (id, status, start_date),
       slot_memberships (user_id, status)
     `)
     .eq('id', walkId)
@@ -117,15 +118,23 @@ export async function joinWalk(walkId: string) {
   if (alreadyJoined) return { error: 'You have already joined this walk.' }
   if (joinBlock?.label === 'Walk Full') return { error: joinBlock.description }
 
-  if (profile?.role === 'VOLUNTEER' && isMinorAtRoundStart(profile.birth_month, round?.start_date)) {
-    const admin = createAdminClient()
-    const { data: requirements } = await admin
-      .from('round_participation_requirements')
-      .select('guardian_name, guardian_email, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
-      .eq('user_id', user.id)
-      .eq('round_id', slot.round_id)
-      .maybeSingle()
+  const requirements = profile?.role === 'VOLUNTEER'
+    ? (await createAdminClient()
+        .from('round_participation_requirements')
+        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_accompaniment_acknowledged_at, guardian_assignment_acknowledged_at')
+        .eq('user_id', user.id)
+        .eq('round_id', slot.round_id)
+        .maybeSingle()).data
+    : null
 
+  if (profile?.role === 'VOLUNTEER' && !requirements?.indemnity_acknowledged_at) {
+    return {
+      error: 'Sign the volunteer acknowledgement and indemnity form for this survey round before joining a walk.',
+      code: 'INDEMNITY_REQUIRED' as const,
+    }
+  }
+
+  if (profile?.role === 'VOLUNTEER' && isMinorAtRoundStart(profile.birth_month, round?.start_date)) {
     if (!requirements?.guardian_name?.trim()
       || !requirements.guardian_email?.trim()
       || !requirements.guardian_accompaniment_acknowledged_at
@@ -135,10 +144,10 @@ export async function joinWalk(walkId: string) {
         code: 'GUARDIAN_DETAILS_REQUIRED' as const,
       }
     }
-    if (round?.minor_workshop_required && !requirements.guardian_workshop_attended_at) {
+    if (!requirements.guardian_assignment_acknowledged_at) {
       return {
-        error: 'Your admin must confirm guardian workshop attendance before you can join a walk.',
-        code: 'GUARDIAN_WORKSHOP_REQUIRED' as const,
+        error: 'An admin must acknowledge your guardian for this survey round before you can join a walk.',
+        code: 'GUARDIAN_ASSIGNMENT_PENDING' as const,
       }
     }
   }
@@ -160,6 +169,29 @@ export async function joinWalk(walkId: string) {
   }
 
   const warnings: string[] = []
+  const slotInfo = { date: slot.walk_date, time: slot.start_time, location: slot.location_name }
+
+  const joined = data as { guardian_user_id?: string | null; guardian_joined?: boolean }
+  if (joined.guardian_user_id) {
+    try {
+      const { data: guardianProfile } = await createAdminClient()
+        .from('profiles')
+        .select('full_name, email')
+        .eq('id', joined.guardian_user_id)
+        .single()
+      if (guardianProfile?.email) {
+        await sendGuardianWalkJoinedEmail(guardianProfile.email, {
+          guardianName: guardianProfile.full_name,
+          volunteerName: profile?.full_name || user.email || 'Your volunteer',
+          slotInfo,
+          guardianJoined: Boolean(joined.guardian_joined),
+        })
+      }
+    } catch (err) {
+      console.error('Error emailing guardian after minor joined:', err)
+      warnings.push('Joined successfully, but failed to notify your guardian.')
+    }
+  }
 
   if (isLateCancellationActive(slot.reminder_sent_at)) {
     try {
@@ -250,6 +282,7 @@ export async function cancelWalk(walkId: string, cancellationReason?: string) {
     error?: string
     deleted_draft_count?: number
     file_paths?: string[]
+    removed_minor_ids?: string[]
   } | null
   if (!result || typeof result !== 'object') {
     return { error: 'Unexpected cancellation response.' }
@@ -272,18 +305,17 @@ export async function cancelWalk(walkId: string, cancellationReason?: string) {
     }
   }
 
+  const { data: cancellingProfile } = await supabase
+    .from('profiles')
+    .select('full_name, email')
+    .eq('id', user.id)
+    .single()
+
   // Notify other members
   try {
-    // 1. Get cancelling user info
-    const { data: cancellingProfile } = await supabase
-      .from('profiles')
-      .select('full_name, email')
-      .eq('id', user.id)
-      .single()
-
     const cancellingName = cancellingProfile?.full_name || cancellingProfile?.email || 'A volunteer'
 
-    // 2. Get other active members
+    // Get other active members
     const participants = await getActiveParticipantContacts(supabase, walkId)
     if (participants.length > 0) {
       const recipients = participants.map((participant) => participant.email)
@@ -316,6 +348,30 @@ export async function cancelWalk(walkId: string, cancellationReason?: string) {
   } catch (err) {
     console.error('Error sending cancellation emails:', err)
     warnings.push('Cancelled successfully, but failed to notify other members.')
+  }
+
+  const removedMinorIds = Array.isArray(result.removed_minor_ids)
+    ? result.removed_minor_ids.filter((id): id is string => typeof id === 'string')
+    : []
+  if (removedMinorIds.length > 0) {
+    try {
+      const { data: minors } = await createAdminClient()
+        .from('profiles')
+        .select('full_name, email')
+        .in('id', removedMinorIds)
+      const guardianName = cancellingProfile?.full_name || cancellingProfile?.email || 'Your guardian'
+      for (const minor of minors ?? []) {
+        if (!minor.email) continue
+        await sendMinorRemovedFromWalkEmail(minor.email, {
+          volunteerName: minor.full_name,
+          guardianName,
+          slotInfo: { date: slot.walk_date, time: slot.start_time, location: slot.location_name },
+        })
+      }
+    } catch (err) {
+      console.error('Error emailing minors removed with their guardian:', err)
+      warnings.push('Cancelled successfully, but failed to notify the volunteers you accompany.')
+    }
   }
 
   revalidatePath('/walk')

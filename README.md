@@ -100,7 +100,24 @@ npx supabase link
 npx supabase start
 ```
 
-This starts the local Supabase stack in Docker, applies all migrations in `supabase/migrations`, and loads seeded data from `supabase/seed.sql`.
+This starts the local Supabase stack in Docker, applies all migrations in `supabase/migrations`, and loads seed data from `supabase/seed.sql` if that file exists.
+
+#### Seed data
+
+`supabase/seed.sql` is local only. It is listed in `.gitignore`, so each developer keeps their own copy and it is never pushed. Without it, the local database starts with the schema and no rows.
+
+- **Getting one:** ask the team for the current demo seed, or write your own. `supabase/config.toml` loads it through `[db.seed] sql_paths`.
+- **What it may contain:** fictional data only, such as the `@primap.demo` accounts below. Never seed from a dump of a real database: dumps carry real emails, phone numbers, password hashes and sign-in tokens.
+- **When it runs:** on the first `npx supabase start` against a new local database, and on every `npx supabase db reset`. Skip it with `npx supabase db reset --no-seed`.
+
+`db push` never runs the seed. Seeding a remote project is a deliberate step, for example a new, empty demo project. Handle it with care:
+
+| Command | Effect on the remote project |
+|---|---|
+| `npx supabase db push --include-seed` | Applies pending migrations, then runs the seed against existing data. |
+| `npx supabase db reset --remote` | **Erases the remote database**, then reapplies every migration and the seed. |
+
+Never run either command against production.
 
 ### 3. Modify `.env.local` to connect to local Supabase instance
 
@@ -211,7 +228,7 @@ Account roles:
 
 ## Minimal User Flows
 
-These steps assume the shared backend and demo credentials provided with the submission.
+These steps assume the shared backend and demo credentials provided with the submission. Against a local Supabase instance, they need a local seed (see [Seed data](#seed-data)) that creates these accounts and their data.
 
 ### Volunteer flow
 

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { RblwgLogo, RBLWG_NAME } from '@/components/brand/rblwg-logo'
 import BeforeYouStart from '@/app/(app)/guidance/before-you-start.mdx'
 import { chapters } from '@/app/(app)/guidance/guide.mdx'
 import { guideComponents } from '@/app/(app)/guidance/guide-components'
@@ -18,9 +19,12 @@ export default function GettingStartedPage() {
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-4">
-          <div>
-            <p className="text-xl font-bold text-green-700">Primap</p>
-            <p className="text-xs text-gray-500">Primate Survey Platform</p>
+          <div className="flex items-center gap-3">
+            <RblwgLogo className="h-12 w-auto" />
+            <div>
+              <p className="text-xl font-bold text-green-700">Primap</p>
+              <p className="text-xs text-gray-500">by the {RBLWG_NAME}</p>
+            </div>
           </div>
           <Link
             href="/login"

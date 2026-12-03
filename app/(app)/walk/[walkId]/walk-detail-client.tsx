@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { joinWalk, cancelWalk, getWalkLateCancellationStatus } from '@/lib/actions/walk-actions'
 import { saveRoundGuardianDetails } from '@/lib/actions/guardian-actions'
+import { acknowledgeRoundIndemnity } from '@/lib/actions/indemnity-actions'
+import { VolunteerIndemnityDialog } from '@/components/indemnity/volunteer-indemnity-form'
 import { MapPin, Calendar, Clock, Users } from 'lucide-react'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -23,7 +25,6 @@ interface WalkDetailProps {
     maxVolunteers: number
     notes: string | null
     roundName: string
-    minorWorkshopRequired: boolean
     joinBlockedInfo: JoinBlockInfo | null
   }
   members: {
@@ -38,13 +39,14 @@ interface WalkDetailProps {
   hasSubmittedReport: boolean
   missingPhone?: boolean
   missingBirthMonth?: boolean
+  needsIndemnity?: boolean
   isMinor?: boolean
   guardianDetails?: {
     guardianName: string
     guardianEmail: string
     guardianPhone: string
     accompanimentAcknowledged: boolean
-    workshopAttended: boolean
+    assignmentAcknowledged: boolean
   } | null
 }
 
@@ -57,6 +59,7 @@ export function WalkDetailClient({
   hasSubmittedReport,
   missingPhone = false,
   missingBirthMonth = false,
+  needsIndemnity = false,
   isMinor = false,
   guardianDetails = null,
 }: WalkDetailProps) {
@@ -70,6 +73,10 @@ export function WalkDetailClient({
   const [confirmsAccompaniment, setConfirmsAccompaniment] = useState(
     Boolean(guardianDetails?.accompanimentAcknowledged)
   )
+  const [indemnitySigned, setIndemnitySigned] = useState(!needsIndemnity)
+  const [showIndemnityDialog, setShowIndemnityDialog] = useState(false)
+  const [indemnityError, setIndemnityError] = useState('')
+  const [isSigningIndemnity, startSigningIndemnity] = useTransition()
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [lateCancellationActive, setLateCancellationActive] = useState(false)
   const [cancellationReason, setCancellationReason] = useState('')
@@ -118,6 +125,21 @@ export function WalkDetailClient({
     })
   }
 
+  const handleSignIndemnity = () => {
+    setIndemnityError('')
+    startSigningIndemnity(async () => {
+      const result = await acknowledgeRoundIndemnity(walk.roundId)
+      if ('error' in result && result.error) {
+        setIndemnityError(result.error)
+        return
+      }
+      setIndemnitySigned(true)
+      setShowIndemnityDialog(false)
+      // Minors continue to the guardian form, which joins once it is saved.
+      if (!(isMinor && guardianFormOpen)) handleJoin()
+    })
+  }
+
   const handleSaveGuardianDetails = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
@@ -129,16 +151,19 @@ export function WalkDetailClient({
         guardianPhone,
         confirmsAccompaniment,
       })
-      if (saved.error) {
+      if (!('success' in saved)) {
         setError(saved.error)
         setPendingAction(null)
         return
       }
 
-      if (walk.minorWorkshopRequired) {
+      if (!saved.assignmentAcknowledged) {
         setPendingAction(null)
         setGuardianFormOpen(false)
-        showToast('Guardian details saved. An admin must confirm workshop attendance before you can join.', 'info')
+        showToast(
+          saved.warning ?? 'Guardian details saved. We emailed your guardian; an admin will acknowledge them once their account exists.',
+          'info'
+        )
         router.refresh()
         return
       }
@@ -278,12 +303,26 @@ export function WalkDetailClient({
                   Month and year are used to determine round-specific guardian requirements.
                 </p>
               </>
+            ) : !indemnitySigned ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowIndemnityDialog(true)}
+                  disabled={!!walk.joinBlockedInfo}
+                  className="w-full rounded-xl bg-amber-500 px-4 py-3 font-medium text-white transition-colors hover:bg-amber-600 disabled:opacity-50"
+                >
+                  Sign indemnity form to join
+                </button>
+                <p className="text-xs text-amber-700 text-center">
+                  Volunteers sign the acknowledgement and indemnity form once for each survey round.
+                </p>
+              </>
             ) : isMinor && guardianFormOpen ? (
               <form onSubmit={handleSaveGuardianDetails} className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <div>
                   <p className="text-sm font-semibold text-amber-900">Guardian details for this round</p>
                   <p className="mt-1 text-xs text-amber-800">
-                    Your guardian will receive walk reminders and must accompany you on each walk.
+                    Your guardian must accompany you on each walk. When you join a walk, your guardian is signed up for it too, so it needs a free place for both of you.
                   </p>
                 </div>
                 <label className="block text-xs font-medium text-gray-700">
@@ -335,7 +374,7 @@ export function WalkDetailClient({
                     disabled={isPending}
                     className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
                   >
-                    {isJoining ? 'Saving…' : 'Save and join walk'}
+                    {isJoining ? 'Saving…' : guardianDetails?.assignmentAcknowledged ? 'Save and join walk' : 'Save guardian details'}
                   </button>
                   {guardianDetails?.accompanimentAcknowledged && (
                     <button
@@ -349,10 +388,10 @@ export function WalkDetailClient({
                   )}
                 </div>
               </form>
-            ) : isMinor && walk.minorWorkshopRequired && !guardianDetails?.workshopAttended ? (
+            ) : isMinor && guardianDetails?.accompanimentAcknowledged && !guardianDetails.assignmentAcknowledged ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
-                <p className="text-sm font-medium text-amber-900">Admin confirmation required</p>
-                <p className="mt-1 text-xs text-amber-800">Your guardian must attend the round workshop. An admin will confirm attendance before you can join a walk.</p>
+                <p className="text-sm font-medium text-amber-900">Waiting for an admin to acknowledge your guardian</p>
+                <p className="mt-1 text-xs text-amber-800">Your guardian needs a Primap account using the email you entered. An admin then acknowledges them before you can join walks in this round.</p>
                 {guardianDetails?.accompanimentAcknowledged && (
                   <button
                     type="button"
@@ -380,7 +419,7 @@ export function WalkDetailClient({
                 {isJoining ? 'Joining...' : walk.joinBlockedInfo?.label || 'Join Walk'}
               </button>
             )}
-            {isMinor && guardianDetails?.accompanimentAcknowledged && !guardianFormOpen && !walk.minorWorkshopRequired && (
+            {isMinor && guardianDetails?.accompanimentAcknowledged && !guardianFormOpen && guardianDetails.assignmentAcknowledged && (
               <button
                 type="button"
                 onClick={() => setGuardianFormOpen(true)}
@@ -434,6 +473,14 @@ export function WalkDetailClient({
           </div>
         )}
       </div>
+
+      <VolunteerIndemnityDialog
+        open={showIndemnityDialog}
+        roundName={walk.roundName}
+        busy={isSigningIndemnity}
+        error={indemnityError}
+        onAcknowledge={handleSignIndemnity}
+      />
 
       <ConfirmationDialog
         open={showCancelDialog}

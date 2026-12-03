@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { RblwgLogo } from '@/components/brand/rblwg-logo'
 import { usePathname } from 'next/navigation'
 import { Home, Footprints, ClipboardList, User, Shield, BookOpen, LogOut, Loader2 } from 'lucide-react'
 import { useAuth } from '@/lib/hooks/use-auth'
@@ -25,7 +26,7 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
         <Link href="/home" className="text-2xl font-bold text-white">
           Primap
         </Link>
-        <p className="text-xs text-white/70 mt-1">Primate Survey Platform</p>
+        <p className="text-xs text-white/80 mt-1">Primate Survey Platform</p>
       </div>
 
       <nav className="flex-1 p-4 space-y-1">
@@ -68,6 +69,10 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
           </>
         )}
       </nav>
+
+      <div className="px-6 pb-4">
+        <RblwgLogo className="h-auto w-full" />
+      </div>
 
       <div className="p-4 border-t border-gray-100">
         <div className="flex items-center gap-3 px-4 py-2">

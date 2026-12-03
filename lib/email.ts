@@ -22,6 +22,8 @@ function escapeHtml(value: string | null | undefined): string {
     .replace(/'/g, '&#39;');
 }
 
+const APP_URL = () => process.env.NEXT_PUBLIC_APP_URL || 'https://primap.org';
+
 // Helper to wrap content in a basic HTML template
 function wrapHtml(content: string) {
   return `
@@ -38,10 +40,11 @@ function wrapHtml(content: string) {
       </head>
       <body>
         <div class="container">
+          <img src="${APP_URL()}/brand/rblwg-logo-white.jpg" alt="Raffles&#39; Banded Langur Working Group logo" width="96" style="display: block; margin-bottom: 12px;" />
           <div class="header">Primap Notification</div>
           ${content}
           <div class="footer">
-            <p>This is an automated message from the Primap system.</p>
+            <p>This is an automated message from Primap, run by the Raffles&#39; Banded Langur Working Group.</p>
           </div>
         </div>
       </body>
@@ -67,8 +70,6 @@ async function sendEmail(to: string, subject: string, html: string, idempotencyK
     return false;
   }
 }
-
-const APP_URL = () => process.env.NEXT_PUBLIC_APP_URL || 'https://primap.org';
 
 export interface WalkEmailParticipant {
   fullName: string | null
@@ -262,6 +263,63 @@ export async function sendGuardianWalkReminderEmail(
     </div>
     <p>Please accompany the volunteer(s) for this walk. If plans change, contact the survey organiser.</p>
     <a href="${APP_URL()}/walk" class="button">View Walk Details</a>
+  `))
+}
+
+export async function sendGuardianAddedEmail(
+  email: string,
+  details: { guardianName: string; volunteerName: string; roundName: string }
+) {
+  const guardianName = escapeHtml(details.guardianName)
+  const volunteerName = escapeHtml(details.volunteerName)
+  const roundName = escapeHtml(details.roundName)
+
+  return sendEmail(email, 'You have been added as a guardian on Primap', wrapHtml(`
+    <p>Hi ${guardianName},</p>
+    <p><strong>${volunteerName}</strong> has named you as their guardian for the ${roundName} survey round of the Raffles&#39; Banded Langur citizen science programme.</p>
+    <p>Please create a Primap account with this email address as soon as possible. Once your account exists, an admin will review the guardian details before ${volunteerName} can join any walks.</p>
+    <p>As their guardian, you will need to accompany them on every walk they sign up for. When they join a walk, you are signed up for it too, and we will email you about it.</p>
+    <a href="${APP_URL()}/login" class="button">Create your account</a>
+  `))
+}
+
+function slotDetailsHtml(slotInfo: WalkEmailSlotInfo) {
+  return `
+    <div style="background-color: #f0fdf4; padding: 15px; border-radius: 5px; margin: 15px 0; border: 1px solid #bbf7d0;">
+      <p><strong>Date:</strong> ${escapeHtml(slotInfo.date)}</p>
+      <p><strong>Time:</strong> ${escapeHtml(slotInfo.time)}</p>
+      <p><strong>Location:</strong> ${escapeHtml(slotInfo.location)}</p>
+    </div>
+  `
+}
+
+export async function sendGuardianWalkJoinedEmail(
+  email: string,
+  details: { guardianName: string | null; volunteerName: string; slotInfo: WalkEmailSlotInfo; guardianJoined: boolean }
+) {
+  const volunteerName = escapeHtml(details.volunteerName)
+  const signup = details.guardianJoined
+    ? `<p>You have been signed up for this walk too, because ${volunteerName} must be accompanied by you. If you can no longer attend, cancel your place and ${volunteerName} will be removed from it too.</p>`
+    : `<p>You are already signed up for this walk. If you cancel your place, ${volunteerName} will be removed from it too.</p>`
+
+  return sendEmail(email, `${details.volunteerName} joined a survey walk`, wrapHtml(`
+    <p>Hi ${escapeHtml(details.guardianName || 'Guardian')},</p>
+    <p>${volunteerName} has joined this survey walk:</p>
+    ${slotDetailsHtml(details.slotInfo)}
+    ${signup}
+    <a href="${APP_URL()}/walk" class="button">View your walks</a>
+  `))
+}
+
+export async function sendMinorRemovedFromWalkEmail(
+  email: string,
+  details: { volunteerName: string | null; guardianName: string; slotInfo: WalkEmailSlotInfo }
+) {
+  return sendEmail(email, 'You have been removed from a survey walk', wrapHtml(`
+    <p>Hi ${escapeHtml(details.volunteerName || 'Volunteer')},</p>
+    <p>Your guardian ${escapeHtml(details.guardianName)} cancelled their place on this survey walk. Volunteers under 18 must be accompanied by their guardian, so you have been removed from it too:</p>
+    ${slotDetailsHtml(details.slotInfo)}
+    <a href="${APP_URL()}/walk" class="button">Find another walk</a>
   `))
 }
 

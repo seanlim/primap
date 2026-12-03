@@ -22,6 +22,7 @@ import {
   sendIncidentReportedEmail,
   sendReportReminderEmail,
   sendReportSubmittedEmail,
+  sendGuardianAddedEmail,
 } from '@/lib/email'
 
 describe('email utilities', () => {
@@ -635,5 +636,38 @@ describe('email branding', () => {
     const html: string = mockSend.mock.calls[0][0].html
     expect(html).toContain('src="https://www.primap.app/brand/rblwg-logo-white.png"')
     expect(html).toContain("alt=\"Raffles&#39; Banded Langur Working Group logo\"")
+  })
+})
+
+describe('sendGuardianAddedEmail', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env.RESEND_API_KEY = 'test-key'
+    process.env.NEXT_PUBLIC_APP_URL = 'https://www.primap.app'
+  })
+
+  afterEach(() => {
+    delete process.env.RESEND_API_KEY
+    delete process.env.NEXT_PUBLIC_APP_URL
+  })
+
+  it('tells the guardian to create an account, that an admin reviews them, and that they accompany every walk', async () => {
+    const sent = await sendGuardianAddedEmail('pat@example.test', {
+      guardianName: 'Pat <G>',
+      volunteerName: 'Mia',
+      roundName: 'Round 2026A',
+    })
+
+    expect(sent).toBe(true)
+    const message = mockSend.mock.calls[0][0]
+    expect(message.to).toBe('pat@example.test')
+    expect(message.subject).toBe('You have been added as a guardian on Primap')
+    expect(message.html).toContain('Pat &lt;G&gt;')
+    expect(message.html).toContain('<strong>Mia</strong>')
+    expect(message.html).toContain('Round 2026A')
+    expect(message.html).toContain('href="https://www.primap.app/login"')
+    expect(message.html).toContain('create a Primap account')
+    expect(message.html).toContain('an admin will review')
+    expect(message.html).toContain('accompany them on every walk')
   })
 })

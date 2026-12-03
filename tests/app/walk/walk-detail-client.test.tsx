@@ -8,6 +8,11 @@ const mockGetWalkLateCancellationStatus = vi.fn()
 const mockCancelWalk = vi.fn()
 const mockShowToast = vi.fn()
 const mockAcknowledgeIndemnity = vi.fn()
+const mockSaveGuardianDetails = vi.fn()
+
+vi.mock('@/lib/actions/guardian-actions', () => ({
+  saveRoundGuardianDetails: (...args: unknown[]) => mockSaveGuardianDetails(...args),
+}))
 
 vi.mock('@/lib/actions/indemnity-actions', () => ({
   acknowledgeRoundIndemnity: (...args: unknown[]) => mockAcknowledgeIndemnity(...args),
@@ -44,7 +49,6 @@ function renderWalkDetail(overrides: Partial<ComponentProps<typeof WalkDetailCli
         maxVolunteers: 3,
         notes: null,
         roundName: 'Round A',
-        minorWorkshopRequired: false,
         joinBlockedInfo: null,
       }}
       members={[]}
@@ -272,7 +276,6 @@ describe('WalkDetailClient', () => {
         maxVolunteers: 3,
         notes: null,
         roundName: 'Round A',
-        minorWorkshopRequired: false,
         joinBlockedInfo: {
           label: 'Round Closed',
           description: 'This survey round is no longer open for volunteer signup.',
@@ -346,6 +349,48 @@ describe('WalkDetailClient', () => {
 
       expect(screen.getByText('Guardian details for this round')).toBeInTheDocument()
       expect(mockJoinWalk).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('minor guardian acknowledgement', () => {
+    const savedGuardian = {
+      guardianName: 'Pat Guardian',
+      guardianEmail: 'pat@example.com',
+      guardianPhone: '',
+      accompanimentAcknowledged: true,
+      assignmentAcknowledged: false,
+    }
+
+    it('tells a minor to wait for an admin to acknowledge their guardian instead of offering to join', () => {
+      renderWalkDetail({ isMinor: true, guardianDetails: savedGuardian })
+      expect(screen.getByText('Waiting for an admin to acknowledge your guardian')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Join Walk' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Update guardian details' })).toBeInTheDocument()
+    })
+
+    it('lets a minor join once the admin has acknowledged their guardian', () => {
+      renderWalkDetail({ isMinor: true, guardianDetails: { ...savedGuardian, assignmentAcknowledged: true } })
+      expect(screen.getByRole('button', { name: 'Join Walk' })).toBeEnabled()
+    })
+
+    it('saves new guardian details without joining while acknowledgement is pending', async () => {
+      mockSaveGuardianDetails.mockResolvedValueOnce({ success: true, assignmentAcknowledged: false })
+      mockJoinWalk.mockClear()
+      renderWalkDetail({ isMinor: true })
+
+      fireEvent.change(screen.getByLabelText('Guardian name'), { target: { value: 'Pat Guardian' } })
+      fireEvent.change(screen.getByLabelText('Guardian email'), { target: { value: 'pat@example.com' } })
+      fireEvent.click(screen.getByRole('checkbox'))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save guardian details' }))
+      })
+
+      expect(mockSaveGuardianDetails).toHaveBeenCalled()
+      expect(mockJoinWalk).not.toHaveBeenCalled()
+      expect(mockShowToast).toHaveBeenCalledWith(
+        'Guardian details saved. We emailed your guardian; an admin will acknowledge them once their account exists.',
+        'info'
+      )
     })
   })
 })

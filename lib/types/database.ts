@@ -412,7 +412,7 @@ export type Database = {
           guardian_name: string | null
           guardian_phone_number: string | null
           guardian_phone_verified_at: string | null
-          guardian_workshop_attended_at: string | null
+          guardian_assignment_acknowledged_at: string | null
           id: string
           indemnity_acknowledged_at: string | null
           round_id: string
@@ -427,7 +427,7 @@ export type Database = {
           guardian_name?: string | null
           guardian_phone_number?: string | null
           guardian_phone_verified_at?: string | null
-          guardian_workshop_attended_at?: string | null
+          guardian_assignment_acknowledged_at?: string | null
           id?: string
           indemnity_acknowledged_at?: string | null
           round_id: string
@@ -442,7 +442,7 @@ export type Database = {
           guardian_name?: string | null
           guardian_phone_number?: string | null
           guardian_phone_verified_at?: string | null
-          guardian_workshop_attended_at?: string | null
+          guardian_assignment_acknowledged_at?: string | null
           id?: string
           indemnity_acknowledged_at?: string | null
           round_id?: string
@@ -621,7 +621,6 @@ export type Database = {
           end_date: string
           id: string
           indemnity_form_url: string | null
-          minor_workshop_required: boolean
           name: string
           start_date: string
           status: Database["public"]["Enums"]["round_status"]
@@ -634,7 +633,6 @@ export type Database = {
           end_date: string
           id?: string
           indemnity_form_url?: string | null
-          minor_workshop_required?: boolean
           name: string
           start_date: string
           status?: Database["public"]["Enums"]["round_status"]
@@ -647,7 +645,6 @@ export type Database = {
           end_date?: string
           id?: string
           indemnity_form_url?: string | null
-          minor_workshop_required?: boolean
           name?: string
           start_date?: string
           status?: Database["public"]["Enums"]["round_status"]

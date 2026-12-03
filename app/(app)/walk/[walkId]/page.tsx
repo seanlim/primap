@@ -27,7 +27,7 @@ export default async function WalkDetailPage({
       .from('walk_slots')
       .select(`
         *,
-        survey_rounds (id, name, status, start_date, minor_workshop_required),
+        survey_rounds (id, name, status, start_date),
         slot_memberships (
           id,
           user_id,
@@ -53,14 +53,13 @@ export default async function WalkDetailPage({
     name: string
     status: string
     start_date: string
-    minor_workshop_required: boolean
   }
   const isVolunteer = profile?.role === 'VOLUNTEER'
   const isMinor = isVolunteer && isMinorAtRoundStart(profile.birth_month, round?.start_date)
   const roundRequirement = isVolunteer
     ? await createAdminClient()
         .from('round_participation_requirements')
-        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_phone_number, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
+        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_phone_number, guardian_accompaniment_acknowledged_at, guardian_assignment_acknowledged_at')
         .eq('user_id', userId)
         .eq('round_id', round.id)
         .maybeSingle()
@@ -94,7 +93,6 @@ export default async function WalkDetailPage({
         maxVolunteers: walk.max_volunteers,
         notes: null,
         roundName: round?.name || '',
-        minorWorkshopRequired: round?.minor_workshop_required ?? false,
         joinBlockedInfo,
       }}
       members={memberships.map(m => ({
@@ -116,7 +114,7 @@ export default async function WalkDetailPage({
         guardianEmail: roundRequirement.data.guardian_email || '',
         guardianPhone: roundRequirement.data.guardian_phone_number || '',
         accompanimentAcknowledged: Boolean(roundRequirement.data.guardian_accompaniment_acknowledged_at),
-        workshopAttended: Boolean(roundRequirement.data.guardian_workshop_attended_at),
+        assignmentAcknowledged: Boolean(roundRequirement.data.guardian_assignment_acknowledged_at),
       } : null}
     />
   )

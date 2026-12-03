@@ -17,7 +17,6 @@ interface RoundData {
   endDate: string
   status: string
   walkCount: number
-  minorWorkshopRequired: boolean
 }
 
 export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
@@ -29,14 +28,12 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
   const [description, setDescription] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [minorWorkshopRequired, setMinorWorkshopRequired] = useState(false)
   const [loading, setLoading] = useState(false)
   const [editingRoundId, setEditingRoundId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editStartDate, setEditStartDate] = useState('')
   const [editEndDate, setEditEndDate] = useState('')
-  const [editMinorWorkshopRequired, setEditMinorWorkshopRequired] = useState(false)
   const [deletingRoundId, setDeletingRoundId] = useState<string | null>(null)
   const [forceDeletingRoundId, setForceDeletingRoundId] = useState<string | null>(null)
   // Tracks an in-flight delete so the user can't double-submit by clicking
@@ -68,11 +65,11 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
   const handleCreate = async (e: React.SubmitEvent) => {
     e.preventDefault()
     setLoading(true)
-    const result = await createRound({ name, description, startDate, endDate, minorWorkshopRequired })
+    const result = await createRound({ name, description, startDate, endDate })
     if (result.error) showToast(result.error, 'error')
     else {
       setShowForm(false)
-      setName(''); setDescription(''); setStartDate(''); setEndDate(''); setMinorWorkshopRequired(false)
+      setName(''); setDescription(''); setStartDate(''); setEndDate('')
       router.refresh()
     }
     setLoading(false)
@@ -84,7 +81,6 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
     setEditDescription(round.description || '')
     setEditStartDate(round.startDate)
     setEditEndDate(round.endDate)
-    setEditMinorWorkshopRequired(round.minorWorkshopRequired)
   }
 
   const cancelEdit = () => setEditingRoundId(null)
@@ -98,7 +94,6 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
       description: editDescription,
       startDate: editStartDate,
       endDate: editEndDate,
-      minorWorkshopRequired: editMinorWorkshopRequired,
     })
     if (result.error) showToast(result.error, 'error')
     else {
@@ -261,18 +256,6 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
                 className="w-full px-4 py-3 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500" required />
             </div>
           </div>
-          <label className="flex items-start gap-2 text-sm text-gray-700">
-            <input
-              type="checkbox"
-              checked={minorWorkshopRequired}
-              onChange={e => setMinorWorkshopRequired(e.target.checked)}
-              className="mt-0.5 rounded border-gray-300 text-green-600 focus:ring-green-500"
-            />
-            <span>
-              Require admin-confirmed workshop attendance for under-18 volunteers
-              <span className="mt-0.5 block text-xs text-gray-400">Admins arrange the workshop and record attendance on the round’s Participants page.</span>
-            </span>
-          </label>
           <div className="flex gap-3">
             <button type="button" onClick={() => setShowForm(false)}
               className="flex-1 py-3 border border-gray-300 rounded-xl text-gray-700 text-sm font-medium hover:bg-gray-50">
@@ -314,18 +297,6 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" required />
                   </div>
                 </div>
-                <label className="flex items-start gap-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={editMinorWorkshopRequired}
-                    onChange={e => setEditMinorWorkshopRequired(e.target.checked)}
-                    className="mt-0.5 rounded border-gray-300 text-green-600 focus:ring-green-500"
-                  />
-                  <span>
-                    Require admin-confirmed workshop attendance for under-18 volunteers
-                    <span className="mt-0.5 block text-xs text-gray-400">Admins arrange the workshop and record attendance on the round’s Participants page.</span>
-                  </span>
-                </label>
                 <div className="flex gap-2">
                   <button type="button" onClick={cancelEdit}
                     className="flex-1 py-2 border border-gray-300 rounded-lg text-gray-700 text-sm font-medium hover:bg-gray-50">Cancel</button>
@@ -344,9 +315,6 @@ export function RoundsClient({ rounds }: { rounds: RoundData[] }) {
                     <p className="text-xs text-gray-400 mt-1">
                       {formatDate(round.startDate)} - {formatDate(round.endDate)} &middot; {round.walkCount} walk(s)
                     </p>
-                    {round.minorWorkshopRequired && (
-                      <p className="mt-1 text-xs font-medium text-amber-700">Workshop required for minors</p>
-                    )}
                   </div>
                   <span className={`text-xs px-2 py-1 rounded-full font-medium ${
                     round.status === 'OPEN' ? 'bg-green-100 text-green-700'

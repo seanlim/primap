@@ -78,7 +78,6 @@ export async function joinWalk(walkId: string) {
       id: string
       status?: string
       start_date: string
-      minor_workshop_required: boolean
     } | null
     slot_memberships: Array<{ user_id: string; status: string }>
   }
@@ -92,7 +91,7 @@ export async function joinWalk(walkId: string) {
       start_time,
       max_volunteers,
       round_id,
-      survey_rounds (id, status, start_date, minor_workshop_required),
+      survey_rounds (id, status, start_date),
       slot_memberships (user_id, status)
     `)
     .eq('id', walkId)
@@ -120,7 +119,7 @@ export async function joinWalk(walkId: string) {
   const requirements = profile?.role === 'VOLUNTEER'
     ? (await createAdminClient()
         .from('round_participation_requirements')
-        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
+        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_accompaniment_acknowledged_at, guardian_assignment_acknowledged_at')
         .eq('user_id', user.id)
         .eq('round_id', slot.round_id)
         .maybeSingle()).data
@@ -143,10 +142,10 @@ export async function joinWalk(walkId: string) {
         code: 'GUARDIAN_DETAILS_REQUIRED' as const,
       }
     }
-    if (round?.minor_workshop_required && !requirements.guardian_workshop_attended_at) {
+    if (!requirements.guardian_assignment_acknowledged_at) {
       return {
-        error: 'Your admin must confirm guardian workshop attendance before you can join a walk.',
-        code: 'GUARDIAN_WORKSHOP_REQUIRED' as const,
+        error: 'An admin must acknowledge your guardian for this survey round before you can join a walk.',
+        code: 'GUARDIAN_ASSIGNMENT_PENDING' as const,
       }
     }
   }

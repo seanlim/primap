@@ -25,7 +25,6 @@ interface WalkDetailProps {
     maxVolunteers: number
     notes: string | null
     roundName: string
-    minorWorkshopRequired: boolean
     joinBlockedInfo: JoinBlockInfo | null
   }
   members: {
@@ -47,7 +46,7 @@ interface WalkDetailProps {
     guardianEmail: string
     guardianPhone: string
     accompanimentAcknowledged: boolean
-    workshopAttended: boolean
+    assignmentAcknowledged: boolean
   } | null
 }
 
@@ -152,16 +151,19 @@ export function WalkDetailClient({
         guardianPhone,
         confirmsAccompaniment,
       })
-      if (saved.error) {
+      if (!('success' in saved)) {
         setError(saved.error)
         setPendingAction(null)
         return
       }
 
-      if (walk.minorWorkshopRequired) {
+      if (!saved.assignmentAcknowledged) {
         setPendingAction(null)
         setGuardianFormOpen(false)
-        showToast('Guardian details saved. An admin must confirm workshop attendance before you can join.', 'info')
+        showToast(
+          saved.warning ?? 'Guardian details saved. We emailed your guardian; an admin will acknowledge them once their account exists.',
+          'info'
+        )
         router.refresh()
         return
       }
@@ -372,7 +374,7 @@ export function WalkDetailClient({
                     disabled={isPending}
                     className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
                   >
-                    {isJoining ? 'Saving…' : 'Save and join walk'}
+                    {isJoining ? 'Saving…' : guardianDetails?.assignmentAcknowledged ? 'Save and join walk' : 'Save guardian details'}
                   </button>
                   {guardianDetails?.accompanimentAcknowledged && (
                     <button
@@ -386,10 +388,10 @@ export function WalkDetailClient({
                   )}
                 </div>
               </form>
-            ) : isMinor && walk.minorWorkshopRequired && !guardianDetails?.workshopAttended ? (
+            ) : isMinor && guardianDetails?.accompanimentAcknowledged && !guardianDetails.assignmentAcknowledged ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
-                <p className="text-sm font-medium text-amber-900">Admin confirmation required</p>
-                <p className="mt-1 text-xs text-amber-800">Your guardian must attend the round workshop. An admin will confirm attendance before you can join a walk.</p>
+                <p className="text-sm font-medium text-amber-900">Waiting for an admin to acknowledge your guardian</p>
+                <p className="mt-1 text-xs text-amber-800">Your guardian needs a Primap account using the email you entered. An admin then acknowledges them before you can join walks in this round.</p>
                 {guardianDetails?.accompanimentAcknowledged && (
                   <button
                     type="button"
@@ -417,7 +419,7 @@ export function WalkDetailClient({
                 {isJoining ? 'Joining...' : walk.joinBlockedInfo?.label || 'Join Walk'}
               </button>
             )}
-            {isMinor && guardianDetails?.accompanimentAcknowledged && !guardianFormOpen && !walk.minorWorkshopRequired && (
+            {isMinor && guardianDetails?.accompanimentAcknowledged && !guardianFormOpen && guardianDetails.assignmentAcknowledged && (
               <button
                 type="button"
                 onClick={() => setGuardianFormOpen(true)}

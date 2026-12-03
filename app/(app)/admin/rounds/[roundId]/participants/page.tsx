@@ -22,7 +22,7 @@ export default async function RoundParticipantsPage({
   const admin = createAdminClient()
   const { data: round } = await admin
     .from('survey_rounds')
-    .select('id, name, start_date, minor_workshop_required')
+    .select('id, name, start_date')
     .eq('id', roundId)
     .maybeSingle()
   if (!round) notFound()
@@ -34,7 +34,7 @@ export default async function RoundParticipantsPage({
       .eq('round_id', roundId),
     admin
       .from('round_participation_requirements')
-      .select('user_id, guardian_name, guardian_email, guardian_phone_number, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
+      .select('user_id, guardian_name, guardian_email, guardian_phone_number, guardian_accompaniment_acknowledged_at, guardian_assignment_acknowledged_at')
       .eq('round_id', roundId),
   ])
   if (slotsError) throw new Error(slotsError.message)
@@ -63,6 +63,24 @@ export default async function RoundParticipantsPage({
 
   if (profilesResult.error) throw new Error(profilesResult.error.message)
 
+  const guardianEmails = [...new Set((roundRequirements ?? [])
+    .map(requirement => requirement.guardian_email)
+    .filter((email): email is string => Boolean(email)))]
+  const guardianAccountsResult = guardianEmails.length > 0
+    ? await admin
+        .from('profiles')
+        .select('email, full_name, status')
+        .in('email', guardianEmails)
+    : { data: [], error: null }
+  if (guardianAccountsResult.error) throw new Error(guardianAccountsResult.error.message)
+  const guardianAccountsByEmail = new Map(
+    (guardianAccountsResult.data ?? []).map(account => [account.email, account])
+  )
+  const guardianAccountFor = (email: string | null | undefined) => {
+    const account = email ? guardianAccountsByEmail.get(email) : undefined
+    return account ? { name: account.full_name || account.email, status: account.status } : null
+  }
+
   const requirementsByUserId = new Map(
     (roundRequirements ?? []).map(requirement => [requirement.user_id, requirement])
   )
@@ -78,7 +96,8 @@ export default async function RoundParticipantsPage({
         guardianEmail: requirement?.guardian_email ?? '',
         guardianPhone: requirement?.guardian_phone_number ?? '',
         accompanimentAcknowledged: Boolean(requirement?.guardian_accompaniment_acknowledged_at),
-        workshopAttendedAt: requirement?.guardian_workshop_attended_at ?? null,
+        guardianAccount: guardianAccountFor(requirement?.guardian_email),
+        assignmentAcknowledgedAt: requirement?.guardian_assignment_acknowledged_at ?? null,
       }
     })
     .sort((left, right) => left.name.localeCompare(right.name))
@@ -92,14 +111,11 @@ export default async function RoundParticipantsPage({
           Minor volunteers and their round-specific guardian details. Guardian contact information is admin-only.
         </p>
         <p className="mt-2 text-sm font-medium text-amber-800">
-          {round.minor_workshop_required
-            ? 'Workshop required: mark attendance after the guardian attends.'
-            : 'Workshop not required for this round.'}
+          Minors can join walks only after you acknowledge their guardian. The guardian must first create a Primap account with the email the minor entered.
         </p>
       </div>
       <RoundParticipantsClient
         roundId={round.id}
-        workshopRequired={round.minor_workshop_required}
         participants={participants}
       />
     </div>

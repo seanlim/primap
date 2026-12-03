@@ -35,8 +35,7 @@ beforeAll(async () => {
     );
     create table survey_rounds (
       id uuid primary key,
-      start_date date not null,
-      minor_workshop_required boolean not null default false
+      start_date date not null
     );
     create table walk_slots (id uuid primary key, max_volunteers int, round_id uuid not null);
     create table round_participation_requirements (
@@ -46,7 +45,7 @@ beforeAll(async () => {
       guardian_name text,
       guardian_email text,
       guardian_accompaniment_acknowledged_at timestamptz,
-      guardian_workshop_attended_at timestamptz,
+      guardian_assignment_acknowledged_at timestamptz,
       primary key (round_id, user_id)
     );
     create table slot_memberships (
@@ -74,11 +73,11 @@ beforeAll(async () => {
     'utf8'
   )
   await db.exec(extractFunction(guardianMigration, 'is_minor_at_round_start'))
-  const indemnityMigration = readFileSync(
-    resolve('supabase/migrations/20261203090000_require_round_indemnity.sql'),
+  const latestJoinMigration = readFileSync(
+    resolve('supabase/migrations/20261203100000_admin_acknowledged_guardian_assignment.sql'),
     'utf8'
   )
-  await db.exec(extractFunction(indemnityMigration, 'join_slot_with_observation'))
+  await db.exec(extractFunction(latestJoinMigration, 'join_slot_with_observation'))
 }, 30_000)
 
 afterAll(async () => {
@@ -185,20 +184,17 @@ describe('join_slot_with_observation phone gate', () => {
     expect((await db.query<{ total: number }>('select count(*)::int as total from slot_memberships')).rows[0].total).toBe(0)
   })
 
-  it('requires admin-confirmed workshop attendance when enabled for the round', async () => {
-    await db.query('update survey_rounds set minor_workshop_required = true where id = $1', [roundId])
-
+  it('requires an admin to acknowledge the guardian before a minor joins, in every round', async () => {
     expect(await join(minorWithRequirements)).toEqual({
-      error: 'Your admin must confirm guardian workshop attendance before you can join a walk.',
-      code: 'GUARDIAN_WORKSHOP_REQUIRED',
+      error: 'An admin must acknowledge your guardian for this survey round before you can join a walk.',
+      code: 'GUARDIAN_ASSIGNMENT_PENDING',
     })
     expect((await db.query<{ total: number }>('select count(*)::int as total from slot_memberships')).rows[0].total).toBe(0)
   })
 
-  it('allows a minor to join after guardian requirements and workshop are complete', async () => {
-    await db.query('update survey_rounds set minor_workshop_required = true where id = $1', [roundId])
+  it('allows a minor to join after the admin acknowledges the guardian', async () => {
     await db.query(
-      'update round_participation_requirements set guardian_workshop_attended_at = now() where round_id = $1 and user_id = $2',
+      'update round_participation_requirements set guardian_assignment_acknowledged_at = now() where round_id = $1 and user_id = $2',
       [roundId, minorWithRequirements]
     )
 

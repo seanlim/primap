@@ -93,7 +93,7 @@ function mockJoinableSlot(overrides?: Partial<{
   start_time: string
   max_volunteers: number
   round_id: string
-  survey_rounds: { id: string; status: string; start_date: string; minor_workshop_required: boolean }
+  survey_rounds: { id: string; status: string; start_date: string }
   slot_memberships: Array<{ user_id: string; status: string }>
 }>) {
   methods.single.mockResolvedValueOnce({
@@ -108,7 +108,6 @@ function mockJoinableSlot(overrides?: Partial<{
         id: 'round-1',
         status: 'OPEN',
         start_date: '2026-04-01',
-        minor_workshop_required: false,
       },
       slot_memberships: [],
       ...overrides,
@@ -296,24 +295,17 @@ describe('walk-actions', () => {
       expect(mockSupabase.rpc).not.toHaveBeenCalled()
     })
 
-    it('requires admin workshop confirmation when the round requires it', async () => {
+    it('requires an admin to acknowledge the guardian before a minor joins', async () => {
       setupUser()
       mockProfilePhone('+6591234567', { birth_month: '2010-05-01' })
-      mockJoinableSlot({
-        survey_rounds: {
-          id: 'round-1',
-          status: 'OPEN',
-          start_date: '2026-04-01',
-          minor_workshop_required: true,
-        },
-      })
+      mockJoinableSlot()
       methods.maybeSingle.mockResolvedValueOnce({
         data: {
           ...SIGNED_REQUIREMENT,
           guardian_name: 'Guardian One',
           guardian_email: 'guardian@example.com',
           guardian_accompaniment_acknowledged_at: '2026-01-01T00:00:00Z',
-          guardian_workshop_attended_at: null,
+          guardian_assignment_acknowledged_at: null,
         },
         error: null,
       })
@@ -321,8 +313,8 @@ describe('walk-actions', () => {
       const result = await joinWalk('slot-1')
 
       expect(result).toEqual({
-        error: 'Your admin must confirm guardian workshop attendance before you can join a walk.',
-        code: 'GUARDIAN_WORKSHOP_REQUIRED',
+        error: 'An admin must acknowledge your guardian for this survey round before you can join a walk.',
+        code: 'GUARDIAN_ASSIGNMENT_PENDING',
       })
       expect(mockSupabase.rpc).not.toHaveBeenCalled()
     })

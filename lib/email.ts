@@ -266,6 +266,23 @@ export async function sendGuardianWalkReminderEmail(
   `))
 }
 
+export async function sendGuardianAddedEmail(
+  email: string,
+  details: { guardianName: string; volunteerName: string; roundName: string }
+) {
+  const guardianName = escapeHtml(details.guardianName)
+  const volunteerName = escapeHtml(details.volunteerName)
+  const roundName = escapeHtml(details.roundName)
+
+  return sendEmail(email, 'You have been added as a guardian on Primap', wrapHtml(`
+    <p>Hi ${guardianName},</p>
+    <p><strong>${volunteerName}</strong> has named you as their guardian for the ${roundName} survey round of the Raffles&#39; Banded Langur citizen science programme.</p>
+    <p>Please create a Primap account with this email address as soon as possible. Once your account exists, an admin will review the guardian details before ${volunteerName} can join any walks.</p>
+    <p>As their guardian, you will need to accompany them on every walk they sign up for.</p>
+    <a href="${APP_URL()}/login" class="button">Create your account</a>
+  `))
+}
+
 export async function sendReportSubmittedEmail(recipients: string[], slotInfo: WalkEmailSlotInfo) {
   const html = wrapHtml(`
     <p>The survey walk report has been submitted on behalf of your walk group.</p>

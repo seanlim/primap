@@ -2,8 +2,10 @@
 
 import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Search } from 'lucide-react'
 import { acknowledgeGuardianAssignment } from '@/lib/actions/guardian-actions'
 import { useToast } from '@/components/ui/toast'
+import { EmptyState } from '@/components/ui/empty-state'
 import { formatPhoneForDisplay } from '@/lib/utils/phone'
 
 interface Participant {
@@ -26,6 +28,7 @@ export function RoundParticipantsClient({
   participants: Participant[]
 }) {
   const [savingUserId, setSavingUserId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const router = useRouter()
   const { showToast } = useToast()
 
@@ -45,9 +48,31 @@ export function RoundParticipantsClient({
     )
   }
 
+  const normalizedQuery = query.trim().toLowerCase()
+  const shownParticipants = participants.filter(participant =>
+    participant.name.toLowerCase().includes(normalizedQuery) ||
+    participant.email.toLowerCase().includes(normalizedQuery)
+  )
+
   return (
     <div className="space-y-3">
-      {participants.map(participant => {
+      <div className="relative rounded-xl bg-white p-4 shadow-sm">
+        <Search className="absolute left-7 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+        <input
+          type="search"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          placeholder="Search by name or email"
+          aria-label="Search by name or email"
+          className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-green-500"
+        />
+      </div>
+
+      {shownParticipants.length === 0 && (
+        <EmptyState icon={Search} title="No matching participants" description="Try a different name or email." />
+      )}
+
+      {shownParticipants.map(participant => {
         const headingId = `participant-${participant.userId}`
         const saved = Boolean(participant.guardianName && participant.guardianEmail)
         const busy = savingUserId === participant.userId

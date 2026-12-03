@@ -109,6 +109,37 @@ describe('RoundParticipantsClient', () => {
     expect(mockShowToast).toHaveBeenCalledWith('The guardian has not created a Primap account with this email yet.', 'error')
   })
 
+  describe('search', () => {
+    const roster = [
+      participant(),
+      participant({ userId: 'minor-2', name: 'Noah Young', email: 'noah@example.com' }),
+    ]
+
+    function search(text: string) {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name or email' }), { target: { value: text } })
+    }
+
+    it('narrows the list by volunteer name, ignoring case', () => {
+      render(<RoundParticipantsClient roundId="round-1" participants={roster} />)
+      search('noah')
+      expect(screen.getByRole('region', { name: 'Noah Young' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Mia Minor' })).toBeNull()
+    })
+
+    it('narrows the list by volunteer email', () => {
+      render(<RoundParticipantsClient roundId="round-1" participants={roster} />)
+      search('mia@')
+      expect(screen.getByRole('region', { name: 'Mia Minor' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Noah Young' })).toBeNull()
+    })
+
+    it('says so when nobody matches', () => {
+      render(<RoundParticipantsClient roundId="round-1" participants={roster} />)
+      search('zzz')
+      expect(screen.getByText('No matching participants')).toBeInTheDocument()
+    })
+  })
+
   it('explains when the minor has not named a guardian yet', () => {
     const card = renderParticipants([participant({ guardianName: '', guardianEmail: '', guardianPhone: '', accompanimentAcknowledged: false })])
     expect(within(card).getByText('Guardian details not saved yet')).toBeInTheDocument()

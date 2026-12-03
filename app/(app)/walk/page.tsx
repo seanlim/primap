@@ -6,6 +6,8 @@ import { MapPin, Calendar, Clock, Users, ChevronRight, Footprints, Search } from
 import { EmptyState } from '@/components/ui/empty-state'
 import { hasWalkStarted } from '@/lib/utils/walk-participation'
 import { findCurrentRound } from '@/lib/utils/rounds'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { RoundIndemnityPrompt } from './round-indemnity-prompt'
 import type { WalkSlot as WalkSlotDb, SlotMembership } from '@/lib/types/supabase-helpers'
 
 export const dynamic = 'force-dynamic'
@@ -184,7 +186,7 @@ export default async function WalkPage({
     slotsQuery = slotsQuery.ilike('location_name', `%${locationFilter}%`)
   }
 
-  const [{ data: rounds }, { data: myMemberships }, slotsResult] = await Promise.all([
+  const [{ data: rounds }, { data: myMemberships }, slotsResult, { data: profile }, { data: signedRequirements }] = await Promise.all([
     supabase
       .from('survey_rounds')
       .select('*')
@@ -196,7 +198,25 @@ export default async function WalkPage({
       .eq('user_id', userId)
       .eq('status', 'ACTIVE'),
     slotsQuery,
+    supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .single(),
+    createAdminClient()
+      .from('round_participation_requirements')
+      .select('round_id')
+      .eq('user_id', userId)
+      .not('indemnity_acknowledged_at', 'is', null),
   ])
+
+  const signedRoundIds = new Set((signedRequirements || []).map((requirement) => requirement.round_id))
+  const unsignedOpenRounds = profile?.role === 'VOLUNTEER'
+    ? [...(rounds || [])]
+        .reverse()
+        .filter((round) => !signedRoundIds.has(round.id))
+        .map((round) => ({ id: round.id, name: round.name }))
+    : []
 
   const roundMetaById = new Map<string, RoundMeta>(
     (rounds || []).map((round) => [
@@ -269,6 +289,7 @@ export default async function WalkPage({
   return (
     <div className="space-y-6 animate-fade-in">
       <h1 className="text-2xl font-bold text-gray-900">Walks</h1>
+      <RoundIndemnityPrompt rounds={unsignedOpenRounds} />
 
       {/* Filters */}
       <WalkFilters />

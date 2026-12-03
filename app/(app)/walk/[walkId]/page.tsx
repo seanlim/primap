@@ -55,12 +55,12 @@ export default async function WalkDetailPage({
     start_date: string
     minor_workshop_required: boolean
   }
-  const isMinor = profile?.role === 'VOLUNTEER'
-    && isMinorAtRoundStart(profile.birth_month, round?.start_date)
-  const guardianRequirement = isMinor
+  const isVolunteer = profile?.role === 'VOLUNTEER'
+  const isMinor = isVolunteer && isMinorAtRoundStart(profile.birth_month, round?.start_date)
+  const roundRequirement = isVolunteer
     ? await createAdminClient()
         .from('round_participation_requirements')
-        .select('guardian_name, guardian_email, guardian_phone_number, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
+        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_phone_number, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
         .eq('user_id', userId)
         .eq('round_id', round.id)
         .maybeSingle()
@@ -109,13 +109,14 @@ export default async function WalkDetailPage({
       hasSubmittedReport={hasSubmittedReport}
       missingPhone={!profile?.phone_number?.trim()}
       missingBirthMonth={profile?.role === 'VOLUNTEER' && !profile.birth_month}
+      needsIndemnity={isVolunteer && !roundRequirement.data?.indemnity_acknowledged_at}
       isMinor={isMinor}
-      guardianDetails={guardianRequirement.data ? {
-        guardianName: guardianRequirement.data.guardian_name || '',
-        guardianEmail: guardianRequirement.data.guardian_email || '',
-        guardianPhone: guardianRequirement.data.guardian_phone_number || '',
-        accompanimentAcknowledged: Boolean(guardianRequirement.data.guardian_accompaniment_acknowledged_at),
-        workshopAttended: Boolean(guardianRequirement.data.guardian_workshop_attended_at),
+      guardianDetails={isMinor && roundRequirement.data ? {
+        guardianName: roundRequirement.data.guardian_name || '',
+        guardianEmail: roundRequirement.data.guardian_email || '',
+        guardianPhone: roundRequirement.data.guardian_phone_number || '',
+        accompanimentAcknowledged: Boolean(roundRequirement.data.guardian_accompaniment_acknowledged_at),
+        workshopAttended: Boolean(roundRequirement.data.guardian_workshop_attended_at),
       } : null}
     />
   )

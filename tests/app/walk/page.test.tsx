@@ -1,7 +1,7 @@
 import { stubClaimsFromUser } from '@/tests/mocks/session'
 import { render, screen } from '@testing-library/react'
 
-const { mockSupabase, mockRedirect } = vi.hoisted(() => {
+const { mockSupabase, mockRedirect, mockAdminFrom } = vi.hoisted(() => {
   const mockSupabase = {
     auth: {
       getUser: vi.fn(),
@@ -10,11 +10,16 @@ const { mockSupabase, mockRedirect } = vi.hoisted(() => {
     from: vi.fn(),
   }
   const mockRedirect = vi.fn()
-  return { mockSupabase, mockRedirect }
+  const mockAdminFrom = vi.fn()
+  return { mockSupabase, mockRedirect, mockAdminFrom }
 })
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => mockSupabase),
+}))
+
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({ from: mockAdminFrom }),
 }))
 
 vi.mock('next/navigation', async () => {
@@ -22,6 +27,7 @@ vi.mock('next/navigation', async () => {
   return {
     ...actual,
     redirect: (...args: unknown[]) => mockRedirect(...args),
+    useRouter: () => ({ refresh: vi.fn() }),
   }
 })
 
@@ -38,6 +44,8 @@ function createQuery(result: { data?: unknown; count?: number | null; error?: { 
     ilike: vi.fn(() => query),
     order: vi.fn(() => query),
     select: vi.fn(() => query),
+    not: vi.fn(() => query),
+    single: vi.fn(async () => ({ data: result.data ?? null, error: result.error ?? null })),
     then: vi.fn((resolve: (value: unknown) => unknown) =>
       Promise.resolve(resolve({
         data: result.data ?? null,
@@ -56,6 +64,7 @@ describe('WalkPage', () => {
     stubClaimsFromUser(mockSupabase.auth)
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-04-11T12:00:00+08:00'))
+    mockAdminFrom.mockImplementation(() => ({ select: () => createQuery({ data: [] }) }))
   })
 
   afterEach(() => {
@@ -68,6 +77,7 @@ describe('WalkPage', () => {
       survey_rounds: [{ id: 'round-1', name: 'Round Alpha', status: 'OPEN', start_date: '2026-04-01', end_date: '2026-04-30' }],
       walk_slots: [{ id: 'joined-only', round_id: 'round-1', location_name: 'Joined Forest Walk', walk_date: '2026-04-12', start_time: '08:00:00', end_time: '10:00:00', max_volunteers: 3, slot_memberships: [{ user_id: 'user-1', status: 'ACTIVE' }] }],
       slot_memberships: [{ slot_id: 'joined-only' }],
+      profiles: { role: 'ADMIN' },
     }
     mockSupabase.from.mockImplementation((table: string) => ({ select: () => createQuery({ data: results[table] }) }))
     render(await WalkPage({ searchParams: Promise.resolve(searchParams) }))
@@ -143,6 +153,7 @@ describe('WalkPage', () => {
           data: [{ slot_id: 'slot-1' }],
         },
       ],
+      profiles: [{ data: { role: 'ADMIN' } }],
     }
 
     const callCounts = new Map<string, number>()
@@ -202,6 +213,7 @@ describe('WalkPage', () => {
           data: [],
         },
       ],
+      profiles: [{ data: { role: 'ADMIN' } }],
     }
 
     const callCounts = new Map<string, number>()
@@ -223,5 +235,39 @@ describe('WalkPage', () => {
     expect(screen.queryByText('Round One Walk 1')).not.toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+  })
+
+  describe('round indemnity prompt', () => {
+    function mockOpenRound(role: string, signedRoundIds: string[]) {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } })
+      const results: Record<string, unknown> = {
+        survey_rounds: [{ id: 'round-1', name: 'Round Alpha', status: 'OPEN', start_date: '2026-04-01', end_date: '2026-04-30' }],
+        walk_slots: [],
+        slot_memberships: [],
+        profiles: { role },
+      }
+      mockSupabase.from.mockImplementation((table: string) => ({ select: () => createQuery({ data: results[table] }) }))
+      mockAdminFrom.mockImplementation(() => ({
+        select: () => createQuery({ data: signedRoundIds.map(round_id => ({ round_id })) }),
+      }))
+    }
+
+    it('asks a volunteer to sign the form for an open round they have not signed', async () => {
+      mockOpenRound('VOLUNTEER', [])
+      render(await WalkPage({ searchParams: Promise.resolve({}) }))
+      expect(screen.getByRole('dialog', { name: 'Volunteer Acknowledgement and Indemnity Form' })).toHaveTextContent('Round Alpha')
+    })
+
+    it('does not ask again once the volunteer has signed for the round', async () => {
+      mockOpenRound('VOLUNTEER', ['round-1'])
+      render(await WalkPage({ searchParams: Promise.resolve({}) }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('does not ask admins', async () => {
+      mockOpenRound('ADMIN', [])
+      render(await WalkPage({ searchParams: Promise.resolve({}) }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 })

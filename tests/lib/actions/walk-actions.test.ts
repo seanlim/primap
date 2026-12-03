@@ -48,6 +48,8 @@ vi.mock('@/lib/email', () => ({
 import { joinWalk, cancelWalk } from '@/lib/actions/walk-actions'
 import { sendWalkCancellationEmail, sendWalkParticipantUpdateEmail } from '@/lib/email'
 
+const SIGNED_REQUIREMENT = { indemnity_acknowledged_at: '2026-01-01T00:00:00Z' }
+
 function resetChain() {
   methods.select.mockReturnThis()
   methods.insert.mockReturnThis()
@@ -58,7 +60,7 @@ function resetChain() {
   methods.neq.mockReturnThis()
   methods.in.mockReturnThis()
   methods.limit.mockReturnThis()
-  methods.maybeSingle.mockResolvedValue({ data: null, error: null })
+  methods.maybeSingle.mockResolvedValue({ data: SIGNED_REQUIREMENT, error: null })
   methods.single.mockResolvedValue({ data: null, error: null })
   mockSupabase.rpc.mockResolvedValue({ data: null, error: null })
   mockSupabase.from.mockReturnValue(methods)
@@ -255,11 +257,35 @@ describe('walk-actions', () => {
       expect(mockSupabase.rpc).not.toHaveBeenCalled()
     })
 
+    it('requires the round indemnity form before calling the join RPC', async () => {
+      setupUser()
+      mockProfilePhone()
+      mockJoinableSlot()
+      methods.maybeSingle.mockResolvedValueOnce({ data: null, error: null })
+
+      const result = await joinWalk('slot-1')
+
+      expect(result).toEqual({
+        error: 'Sign the volunteer acknowledgement and indemnity form for this survey round before joining a walk.',
+        code: 'INDEMNITY_REQUIRED',
+      })
+      expect(mockSupabase.rpc).not.toHaveBeenCalled()
+    })
+
+    it('does not ask admins for the volunteer indemnity form', async () => {
+      setupUser()
+      mockProfilePhone('+6591234567', { role: 'ADMIN', birth_month: null })
+      mockJoinableSlot()
+      methods.maybeSingle.mockResolvedValue({ data: null, error: null })
+      mockSupabase.rpc.mockResolvedValue({ data: { success: true }, error: null })
+
+      expect(await joinWalk('slot-1')).toEqual({ success: true })
+    })
+
     it('requires guardian details for minor volunteers', async () => {
       setupUser()
       mockProfilePhone('+6591234567', { birth_month: '2010-05-01' })
       mockJoinableSlot()
-      methods.maybeSingle.mockResolvedValueOnce({ data: null, error: null })
 
       const result = await joinWalk('slot-1')
 
@@ -283,6 +309,7 @@ describe('walk-actions', () => {
       })
       methods.maybeSingle.mockResolvedValueOnce({
         data: {
+          ...SIGNED_REQUIREMENT,
           guardian_name: 'Guardian One',
           guardian_email: 'guardian@example.com',
           guardian_accompaniment_acknowledged_at: '2026-01-01T00:00:00Z',

@@ -117,15 +117,23 @@ export async function joinWalk(walkId: string) {
   if (alreadyJoined) return { error: 'You have already joined this walk.' }
   if (joinBlock?.label === 'Walk Full') return { error: joinBlock.description }
 
-  if (profile?.role === 'VOLUNTEER' && isMinorAtRoundStart(profile.birth_month, round?.start_date)) {
-    const admin = createAdminClient()
-    const { data: requirements } = await admin
-      .from('round_participation_requirements')
-      .select('guardian_name, guardian_email, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
-      .eq('user_id', user.id)
-      .eq('round_id', slot.round_id)
-      .maybeSingle()
+  const requirements = profile?.role === 'VOLUNTEER'
+    ? (await createAdminClient()
+        .from('round_participation_requirements')
+        .select('indemnity_acknowledged_at, guardian_name, guardian_email, guardian_accompaniment_acknowledged_at, guardian_workshop_attended_at')
+        .eq('user_id', user.id)
+        .eq('round_id', slot.round_id)
+        .maybeSingle()).data
+    : null
 
+  if (profile?.role === 'VOLUNTEER' && !requirements?.indemnity_acknowledged_at) {
+    return {
+      error: 'Sign the volunteer acknowledgement and indemnity form for this survey round before joining a walk.',
+      code: 'INDEMNITY_REQUIRED' as const,
+    }
+  }
+
+  if (profile?.role === 'VOLUNTEER' && isMinorAtRoundStart(profile.birth_month, round?.start_date)) {
     if (!requirements?.guardian_name?.trim()
       || !requirements.guardian_email?.trim()
       || !requirements.guardian_accompaniment_acknowledged_at

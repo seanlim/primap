@@ -42,6 +42,7 @@ beforeAll(async () => {
     create table round_participation_requirements (
       round_id uuid not null,
       user_id uuid not null,
+      indemnity_acknowledged_at timestamptz,
       guardian_name text,
       guardian_email text,
       guardian_accompaniment_acknowledged_at timestamptz,
@@ -73,7 +74,11 @@ beforeAll(async () => {
     'utf8'
   )
   await db.exec(extractFunction(guardianMigration, 'is_minor_at_round_start'))
-  await db.exec(extractFunction(guardianMigration, 'join_slot_with_observation'))
+  const indemnityMigration = readFileSync(
+    resolve('supabase/migrations/20261203090000_require_round_indemnity.sql'),
+    'utf8'
+  )
+  await db.exec(extractFunction(indemnityMigration, 'join_slot_with_observation'))
 }, 30_000)
 
 afterAll(async () => {
@@ -95,9 +100,12 @@ beforeEach(async () => {
   ])
   await db.query('insert into survey_rounds (id, start_date) values ($1, $2)', [roundId, '2026-04-01'])
   await db.query('insert into walk_slots (id, max_volunteers, round_id) values ($1, 3, $2)', [slotId, roundId])
-  await db.query(`insert into round_participation_requirements (
-    round_id, user_id, guardian_name, guardian_email, guardian_accompaniment_acknowledged_at
-  ) values ($1, $2, 'Guardian', 'guardian@example.com', now())`, [roundId, minorWithRequirements])
+  await db.query(`insert into round_participation_requirements (round_id, user_id, indemnity_acknowledged_at)
+    select $1, id, now() from profiles`, [roundId])
+  await db.query(`update round_participation_requirements
+    set guardian_name = 'Guardian', guardian_email = 'guardian@example.com',
+      guardian_accompaniment_acknowledged_at = now()
+    where round_id = $1 and user_id = $2`, [roundId, minorWithRequirements])
 })
 
 async function join(userId: string) {
@@ -147,6 +155,26 @@ describe('join_slot_with_observation phone gate', () => {
       code: 'BIRTH_MONTH_REQUIRED',
     })
     expect((await db.query<{ total: number }>('select count(*)::int as total from slot_memberships')).rows[0].total).toBe(0)
+  })
+
+  it('requires the round indemnity form before a volunteer joins', async () => {
+    await db.query(
+      'update round_participation_requirements set indemnity_acknowledged_at = null where user_id = $1',
+      [userWithPhone]
+    )
+
+    expect(await join(userWithPhone)).toEqual({
+      error: 'Sign the volunteer acknowledgement and indemnity form for this survey round before joining a walk.',
+      code: 'INDEMNITY_REQUIRED',
+    })
+    expect((await db.query<{ total: number }>('select count(*)::int as total from slot_memberships')).rows[0].total).toBe(0)
+  })
+
+  it('does not require the volunteer indemnity form from admins', async () => {
+    await db.query("update profiles set role = 'ADMIN', birth_month = null where id = $1", [userWithPhone])
+    await db.query('delete from round_participation_requirements where user_id = $1', [userWithPhone])
+
+    expect(await join(userWithPhone)).toMatchObject({ success: true })
   })
 
   it('requires guardian details and accompaniment acknowledgement for a minor', async () => {

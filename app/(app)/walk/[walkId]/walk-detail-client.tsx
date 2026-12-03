@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { joinWalk, cancelWalk, getWalkLateCancellationStatus } from '@/lib/actions/walk-actions'
 import { saveRoundGuardianDetails } from '@/lib/actions/guardian-actions'
+import { acknowledgeRoundIndemnity } from '@/lib/actions/indemnity-actions'
+import { VolunteerIndemnityDialog } from '@/components/indemnity/volunteer-indemnity-form'
 import { MapPin, Calendar, Clock, Users } from 'lucide-react'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -38,6 +40,7 @@ interface WalkDetailProps {
   hasSubmittedReport: boolean
   missingPhone?: boolean
   missingBirthMonth?: boolean
+  needsIndemnity?: boolean
   isMinor?: boolean
   guardianDetails?: {
     guardianName: string
@@ -57,6 +60,7 @@ export function WalkDetailClient({
   hasSubmittedReport,
   missingPhone = false,
   missingBirthMonth = false,
+  needsIndemnity = false,
   isMinor = false,
   guardianDetails = null,
 }: WalkDetailProps) {
@@ -70,6 +74,10 @@ export function WalkDetailClient({
   const [confirmsAccompaniment, setConfirmsAccompaniment] = useState(
     Boolean(guardianDetails?.accompanimentAcknowledged)
   )
+  const [indemnitySigned, setIndemnitySigned] = useState(!needsIndemnity)
+  const [showIndemnityDialog, setShowIndemnityDialog] = useState(false)
+  const [indemnityError, setIndemnityError] = useState('')
+  const [isSigningIndemnity, startSigningIndemnity] = useTransition()
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [lateCancellationActive, setLateCancellationActive] = useState(false)
   const [cancellationReason, setCancellationReason] = useState('')
@@ -115,6 +123,21 @@ export function WalkDetailClient({
         }
         router.refresh()
       }
+    })
+  }
+
+  const handleSignIndemnity = () => {
+    setIndemnityError('')
+    startSigningIndemnity(async () => {
+      const result = await acknowledgeRoundIndemnity(walk.roundId)
+      if ('error' in result && result.error) {
+        setIndemnityError(result.error)
+        return
+      }
+      setIndemnitySigned(true)
+      setShowIndemnityDialog(false)
+      // Minors continue to the guardian form, which joins once it is saved.
+      if (!(isMinor && guardianFormOpen)) handleJoin()
     })
   }
 
@@ -278,6 +301,20 @@ export function WalkDetailClient({
                   Month and year are used to determine round-specific guardian requirements.
                 </p>
               </>
+            ) : !indemnitySigned ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowIndemnityDialog(true)}
+                  disabled={!!walk.joinBlockedInfo}
+                  className="w-full rounded-xl bg-amber-500 px-4 py-3 font-medium text-white transition-colors hover:bg-amber-600 disabled:opacity-50"
+                >
+                  Sign indemnity form to join
+                </button>
+                <p className="text-xs text-amber-700 text-center">
+                  Volunteers sign the acknowledgement and indemnity form once for each survey round.
+                </p>
+              </>
             ) : isMinor && guardianFormOpen ? (
               <form onSubmit={handleSaveGuardianDetails} className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <div>
@@ -434,6 +471,18 @@ export function WalkDetailClient({
           </div>
         )}
       </div>
+
+      <VolunteerIndemnityDialog
+        open={showIndemnityDialog}
+        roundName={walk.roundName}
+        busy={isSigningIndemnity}
+        error={indemnityError}
+        onAcknowledge={handleSignIndemnity}
+        onDismiss={() => {
+          setIndemnityError('')
+          setShowIndemnityDialog(false)
+        }}
+      />
 
       <ConfirmationDialog
         open={showCancelDialog}

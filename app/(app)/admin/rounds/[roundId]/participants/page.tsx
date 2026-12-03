@@ -69,7 +69,7 @@ export default async function RoundParticipantsPage({
   const guardianAccountsResult = guardianEmails.length > 0
     ? await admin
         .from('profiles')
-        .select('email, full_name, status')
+        .select('email, full_name, phone_number, status')
         .in('email', guardianEmails)
     : { data: [], error: null }
   if (guardianAccountsResult.error) throw new Error(guardianAccountsResult.error.message)
@@ -78,7 +78,9 @@ export default async function RoundParticipantsPage({
   )
   const guardianAccountFor = (email: string | null | undefined) => {
     const account = email ? guardianAccountsByEmail.get(email) : undefined
-    return account ? { name: account.full_name || account.email, status: account.status } : null
+    return account
+      ? { name: account.full_name || account.email, email: account.email, phone: account.phone_number ?? '', status: account.status }
+      : null
   }
 
   const requirementsByUserId = new Map(

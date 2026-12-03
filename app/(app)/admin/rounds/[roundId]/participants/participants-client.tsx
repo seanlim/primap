@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { acknowledgeGuardianAssignment } from '@/lib/actions/guardian-actions'
 import { useToast } from '@/components/ui/toast'
@@ -14,7 +14,7 @@ interface Participant {
   guardianEmail: string
   guardianPhone: string
   accompanimentAcknowledged: boolean
-  guardianAccount: { name: string; status: string } | null
+  guardianAccount: { name: string; email: string; phone: string; status: string } | null
   assignmentAcknowledgedAt: string | null
 }
 
@@ -63,36 +63,40 @@ export function RoundParticipantsClient({
               <p className="text-xs text-gray-500">Guardian details not saved yet</p>
             ) : (
               <>
-                <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs font-medium text-gray-500">Guardian name</dt>
-                    <dd className="text-gray-900">{participant.guardianName}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-gray-500">Guardian email</dt>
-                    <dd className="break-all text-gray-900">{participant.guardianEmail}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-gray-500">Guardian phone</dt>
-                    <dd className="text-gray-900">
-                      {participant.guardianPhone ? formatPhoneForDisplay(participant.guardianPhone) : 'Not provided'}
-                    </dd>
-                  </div>
-                </dl>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <GuardianPanel title="Entered by the volunteer" className="border-gray-200 bg-gray-50">
+                    <GuardianDetails
+                      name={participant.guardianName}
+                      email={participant.guardianEmail}
+                      phone={participant.guardianPhone}
+                    />
+                    {participant.accompanimentAcknowledged ? (
+                      <p className="text-xs text-green-700">Volunteer confirmed guardian accompaniment</p>
+                    ) : (
+                      <p className="text-xs text-amber-700">Volunteer confirmation still required</p>
+                    )}
+                  </GuardianPanel>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  {participant.guardianAccount ? (
-                    <span className="text-green-700">
-                      Guardian account exists: {participant.guardianAccount.name} ({participant.guardianAccount.status})
-                    </span>
-                  ) : (
-                    <span className="text-amber-700">No Primap account with this email yet</span>
-                  )}
-                  {participant.accompanimentAcknowledged ? (
-                    <span className="text-green-700">Volunteer confirmed guardian accompaniment</span>
-                  ) : (
-                    <span className="text-amber-700">Volunteer confirmation still required</span>
-                  )}
+                  <GuardianPanel
+                    title="Primap account"
+                    className={participant.guardianAccount ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}
+                  >
+                    {participant.guardianAccount ? (
+                      <>
+                        <GuardianDetails
+                          name={participant.guardianAccount.name}
+                          email={participant.guardianAccount.email}
+                          phone={participant.guardianAccount.phone}
+                        />
+                        <div className="text-xs">
+                          <span className="font-medium text-gray-500">Account status </span>
+                          <span className="font-medium text-gray-900">{participant.guardianAccount.status}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-xs text-amber-700">No Primap account with this email yet</p>
+                    )}
+                  </GuardianPanel>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
@@ -125,5 +129,35 @@ export function RoundParticipantsClient({
         )
       })}
     </div>
+  )
+}
+
+function GuardianPanel({ title, className, children }: { title: string; className: string; children: React.ReactNode }) {
+  const titleId = useId()
+  return (
+    <section aria-labelledby={titleId} className={`space-y-3 rounded-xl border p-4 ${className}`}>
+      <h3 id={titleId} className="text-xs font-semibold uppercase tracking-wide text-gray-600">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+// Both panels use the same rows in the same order so an admin can compare them line by line.
+function GuardianDetails({ name, email, phone }: { name: string; email: string; phone: string }) {
+  return (
+    <dl className="space-y-2 text-sm">
+      <div>
+        <dt className="text-xs font-medium text-gray-500">Name</dt>
+        <dd className="text-gray-900">{name}</dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-gray-500">Email</dt>
+        <dd className="break-all text-gray-900">{email}</dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-gray-500">Phone</dt>
+        <dd className="text-gray-900">{phone ? formatPhoneForDisplay(phone) : 'Not provided'}</dd>
+      </div>
+    </dl>
   )
 }

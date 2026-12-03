@@ -29,6 +29,8 @@ function participant(overrides: Partial<Participant> = {}): Participant {
   }
 }
 
+const PAT_ACCOUNT = { name: 'Pat G', email: 'pat@example.com', phone: '+6598765432', status: 'ACTIVE' }
+
 function renderParticipants(participants: Participant[]) {
   render(<RoundParticipantsClient roundId="round-1" participants={participants} />)
   return screen.getByRole('region', { name: 'Mia Minor' })
@@ -41,22 +43,40 @@ beforeEach(() => {
 describe('RoundParticipantsClient', () => {
   it('shows the guardian details the volunteer entered without letting admins edit them', () => {
     const card = renderParticipants([participant()])
-    expect(within(card).getByText('Pat Guardian')).toBeInTheDocument()
-    expect(within(card).getByText('pat@example.com')).toBeInTheDocument()
+    const entered = within(card).getByRole('region', { name: 'Entered by the volunteer' })
+    expect(within(entered).getByText('Pat Guardian')).toBeInTheDocument()
+    expect(within(entered).getByText('pat@example.com')).toBeInTheDocument()
+    expect(within(entered).getByText('+65 9123 4567')).toBeInTheDocument()
     expect(within(card).queryByRole('textbox')).toBeNull()
+  })
+
+  // Admins compare what the minor typed with the real account before vouching for the guardian.
+  it('shows the matching Primap account beside the entered details so an admin can compare them', () => {
+    const card = renderParticipants([participant({ guardianAccount: PAT_ACCOUNT })])
+    const account = within(card).getByRole('region', { name: 'Primap account' })
+    expect(within(account).getByText('Pat G')).toBeInTheDocument()
+    expect(within(account).getByText('pat@example.com')).toBeInTheDocument()
+    expect(within(account).getByText('+65 9876 5432')).toBeInTheDocument()
+    expect(within(account).getByText('ACTIVE')).toBeInTheDocument()
+  })
+
+  it('says when the guardian account has no phone number', () => {
+    const card = renderParticipants([participant({ guardianAccount: { ...PAT_ACCOUNT, phone: '' } })])
+    const account = within(card).getByRole('region', { name: 'Primap account' })
+    expect(within(account).getByText('Not provided')).toBeInTheDocument()
   })
 
   it('blocks acknowledgement until the guardian has created an account', () => {
     const card = renderParticipants([participant()])
-    expect(within(card).getByText('No Primap account with this email yet')).toBeInTheDocument()
+    const account = within(card).getByRole('region', { name: 'Primap account' })
+    expect(within(account).getByText('No Primap account with this email yet')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Acknowledge guardian assignment' })).toBeDisabled()
   })
 
   it('acknowledges the assignment once the guardian account exists', async () => {
     mockAcknowledge.mockResolvedValueOnce({ success: true })
-    const card = renderParticipants([participant({ guardianAccount: { name: 'Pat G', status: 'ACTIVE' } })])
+    const card = renderParticipants([participant({ guardianAccount: PAT_ACCOUNT })])
 
-    expect(within(card).getByText('Guardian account exists: Pat G (ACTIVE)')).toBeInTheDocument()
     await act(async () => {
       fireEvent.click(within(card).getByRole('button', { name: 'Acknowledge guardian assignment' }))
     })
@@ -68,7 +88,7 @@ describe('RoundParticipantsClient', () => {
   it('lets an admin withdraw an acknowledgement', async () => {
     mockAcknowledge.mockResolvedValueOnce({ success: true })
     const card = renderParticipants([participant({
-      guardianAccount: { name: 'Pat G', status: 'ACTIVE' },
+      guardianAccount: PAT_ACCOUNT,
       assignmentAcknowledgedAt: '2026-04-02T00:00:00Z',
     })])
 
@@ -82,7 +102,7 @@ describe('RoundParticipantsClient', () => {
 
   it('shows the error when acknowledgement fails', async () => {
     mockAcknowledge.mockResolvedValueOnce({ error: 'The guardian has not created a Primap account with this email yet.' })
-    const card = renderParticipants([participant({ guardianAccount: { name: 'Pat G', status: 'ACTIVE' } })])
+    const card = renderParticipants([participant({ guardianAccount: PAT_ACCOUNT })])
     await act(async () => {
       fireEvent.click(within(card).getByRole('button', { name: 'Acknowledge guardian assignment' }))
     })

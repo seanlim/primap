@@ -43,6 +43,37 @@ describe('buildVolunteerAnalyticsSnapshot', () => {
     expect(snapshot.currentRound?.reportCompletionRate).toBe(1)
   })
 
+  it('counts completion per staffed ended walk, not per sign-up', () => {
+    const snapshot = buildVolunteerAnalyticsSnapshot({
+      round,
+      now: new Date('2026-03-20T12:00:00+08:00'),
+      slots: [
+        { id: 'group-walk', round_id: 'round-1', walk_date: '2026-03-10', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Hill', max_volunteers: 3 },
+        { id: 'unreported-walk', round_id: 'round-1', walk_date: '2026-03-11', start_time: '07:00:00', end_time: '10:00:00', location_name: 'River', max_volunteers: 3 },
+        { id: 'empty-walk', round_id: 'round-1', walk_date: '2026-03-12', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Ridge', max_volunteers: 3 },
+        { id: 'vacated-walk', round_id: 'round-1', walk_date: '2026-03-13', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Creek', max_volunteers: 3 },
+        { id: 'solo-walk', round_id: 'round-1', walk_date: '2026-03-14', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Bay', max_volunteers: 3 },
+      ],
+      memberships: [
+        { slot_id: 'group-walk', user_id: 'user-1', status: 'ACTIVE' },
+        { slot_id: 'group-walk', user_id: 'user-2', status: 'ACTIVE' },
+        { slot_id: 'unreported-walk', user_id: 'user-3', status: 'ACTIVE' },
+        { slot_id: 'empty-walk', user_id: 'user-4', status: 'CANCELLED' },
+        { slot_id: 'vacated-walk', user_id: 'user-5', status: 'CANCELLED' },
+        { slot_id: 'solo-walk', user_id: 'user-6', status: 'ACTIVE' },
+      ],
+      observations: [
+        { slot_id: 'group-walk', status: 'SUBMITTED' },
+        { slot_id: 'unreported-walk', status: 'DRAFT' },
+        { slot_id: 'vacated-walk', status: 'SUBMITTED' },
+        { slot_id: 'solo-walk', status: 'SUBMITTED' },
+      ],
+      allTime,
+    })
+
+    expect(snapshot.currentRound?.reportCompletionRate).toBeCloseTo(2 / 3)
+  })
+
   it('uses max_volunteers when calculating fill rate', () => {
     const snapshot = buildVolunteerAnalyticsSnapshot({
       round,
@@ -83,22 +114,26 @@ describe('buildVolunteerAnalyticsSnapshot', () => {
     expect(snapshot.currentRound?.participatingVolunteers).toBe(2)
   })
 
-  it('marks ended walks as missing reports when submitted reports trail active sign-ups', () => {
+  it('marks only staffed ended walks without a submitted report as missing reports', () => {
     const snapshot = buildVolunteerAnalyticsSnapshot({
       round,
       now: new Date('2026-03-20T12:00:00+08:00'),
       slots: [
-        { id: 'slot-1', round_id: 'round-1', walk_date: '2026-03-10', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Hill', max_volunteers: 3 },
-        { id: 'slot-2', round_id: 'round-1', walk_date: '2026-03-11', start_time: '07:00:00', end_time: '10:00:00', location_name: 'River', max_volunteers: 3 },
+        { id: 'group-walk', round_id: 'round-1', walk_date: '2026-03-10', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Hill', max_volunteers: 3 },
+        { id: 'draft-walk', round_id: 'round-1', walk_date: '2026-03-11', start_time: '07:00:00', end_time: '10:00:00', location_name: 'River', max_volunteers: 3 },
+        { id: 'empty-walk', round_id: 'round-1', walk_date: '2026-03-12', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Ridge', max_volunteers: 3 },
+        { id: 'future-walk', round_id: 'round-1', walk_date: '2026-03-25', start_time: '07:00:00', end_time: '10:00:00', location_name: 'Creek', max_volunteers: 3 },
       ],
       memberships: [
-        { slot_id: 'slot-1', user_id: 'user-1', status: 'ACTIVE' },
-        { slot_id: 'slot-1', user_id: 'user-2', status: 'ACTIVE' },
-        { slot_id: 'slot-2', user_id: 'user-3', status: 'ACTIVE' },
+        { slot_id: 'group-walk', user_id: 'user-1', status: 'ACTIVE' },
+        { slot_id: 'group-walk', user_id: 'user-2', status: 'ACTIVE' },
+        { slot_id: 'draft-walk', user_id: 'user-3', status: 'ACTIVE' },
+        { slot_id: 'empty-walk', user_id: 'user-4', status: 'CANCELLED' },
+        { slot_id: 'future-walk', user_id: 'user-5', status: 'ACTIVE' },
       ],
       observations: [
-        { slot_id: 'slot-1', status: 'SUBMITTED' },
-        { slot_id: 'slot-2', status: 'SUBMITTED' },
+        { slot_id: 'group-walk', status: 'SUBMITTED' },
+        { slot_id: 'draft-walk', status: 'DRAFT' },
       ],
       allTime,
     })
@@ -135,7 +170,7 @@ describe('buildVolunteerAnalyticsSnapshot', () => {
       totalWalks: 2,
       completedWalks: 1,
       upcomingWalks: 1,
-      missingReportWalks: 1,
+      missingReportWalks: 0,
     })
   })
 })

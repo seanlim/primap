@@ -210,31 +210,17 @@ function buildMetrics(input: {
       .map((slot) => slot.id)
   )
 
-  const activeCountBySlot = new Map<string, number>()
-  for (const membership of activeMemberships) {
-    activeCountBySlot.set(membership.slot_id, (activeCountBySlot.get(membership.slot_id) ?? 0) + 1)
-  }
+  const staffedSlotIds = new Set(activeMemberships.map((membership) => membership.slot_id))
+  const submittedSlotIds = new Set(submittedObservations.map((observation) => observation.slot_id))
 
-  const submittedCountBySlot = new Map<string, number>()
-  for (const observation of submittedObservations) {
-    submittedCountBySlot.set(observation.slot_id, (submittedCountBySlot.get(observation.slot_id) ?? 0) + 1)
-  }
-
-  const endedActiveMembershipCount = activeMemberships.filter((membership) =>
-    endedSlotIds.has(membership.slot_id)
-  ).length
-
-  const endedSubmittedReportCount = submittedObservations.filter((observation) =>
-    endedSlotIds.has(observation.slot_id)
-  ).length
+  // One shared report per walk (observations are UNIQUE on slot_id), so
+  // report metrics count staffed walks, not sign-ups.
+  const endedStaffedSlotIds = [...endedSlotIds].filter((slotId) => staffedSlotIds.has(slotId))
+  const endedStaffedSlotCount = endedStaffedSlotIds.length
+  const endedReportedSlotCount = endedStaffedSlotIds.filter((slotId) => submittedSlotIds.has(slotId)).length
+  const missingReportWalks = endedStaffedSlotCount - endedReportedSlotCount
 
   const totalCapacity = input.slots.reduce((sum, slot) => sum + slot.max_volunteers, 0)
-  const missingReportWalks = input.slots.filter((slot) => {
-    if (!endedSlotIds.has(slot.id)) return false
-    const activeSignUps = activeCountBySlot.get(slot.id) ?? 0
-    const submittedReports = submittedCountBySlot.get(slot.id) ?? 0
-    return submittedReports < activeSignUps
-  }).length
 
   return {
     participatingVolunteers: new Set(activeMemberships.map((membership) => membership.user_id)).size,
@@ -242,9 +228,9 @@ function buildMetrics(input: {
     walkCancellations: cancelledMemberships.length,
     submittedReports: submittedObservations.length,
     reportCompletionRate:
-      endedActiveMembershipCount === 0 ? 0 : endedSubmittedReportCount / endedActiveMembershipCount,
-    completionRateSubmittedReports: endedSubmittedReportCount,
-    completionRateExpectedReports: endedActiveMembershipCount,
+      endedStaffedSlotCount === 0 ? 0 : endedReportedSlotCount / endedStaffedSlotCount,
+    completionRateSubmittedReports: endedReportedSlotCount,
+    completionRateExpectedReports: endedStaffedSlotCount,
     averageVolunteersPerWalk: input.slots.length === 0 ? 0 : activeMemberships.length / input.slots.length,
     capacityFillRate: totalCapacity === 0 ? 0 : activeMemberships.length / totalCapacity,
     totalVolunteerCapacity: totalCapacity,

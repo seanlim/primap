@@ -4,8 +4,10 @@ import {
   incrementRetry,
   getQueuedMediaById,
   removeMediaFromQueue,
+  markMediaUploadFailed,
 } from './db'
 import { createClient } from '@/lib/supabase/client'
+import { uploadMedia } from '@/lib/utils/upload-media'
 
 const MAX_RETRIES = 5
 
@@ -18,6 +20,16 @@ export function processOutbox(): Promise<number> {
   return processing
 }
 
+// Items exhausted before failures were recorded would otherwise show "Queued" forever.
+async function markExhaustedMedia(payload: Record<string, unknown>) {
+  const { mediaQueueId } = payload
+  if (typeof mediaQueueId !== 'string') return
+  const queuedMedia = await getQueuedMediaById(mediaQueueId)
+  if (queuedMedia && !queuedMedia.uploadError) {
+    await markMediaUploadFailed(mediaQueueId, `Upload stopped after ${MAX_RETRIES} attempts`)
+  }
+}
+
 async function drainOutbox(): Promise<number> {
   const items = await getOutboxItems()
   if (items.length === 0) return 0
@@ -27,6 +39,7 @@ async function drainOutbox(): Promise<number> {
 
   for (const item of items) {
     if (item.retries >= MAX_RETRIES) {
+      if (item.action === 'UPLOAD_MEDIA') await markExhaustedMedia(item.payload)
       continue
     }
 
@@ -45,19 +58,24 @@ async function drainOutbox(): Promise<number> {
             throw new Error('No parent ID for media upload')
           }
 
-          const formData = new FormData()
-          formData.append('file', queuedMedia.blob, queuedMedia.fileName)
-          formData.append('parentType', queuedMedia.parentType)
-          formData.append('parentId', parentId)
-          if (queuedMedia.exifLat != null) formData.append('exifLat', String(queuedMedia.exifLat))
-          if (queuedMedia.exifLng != null) formData.append('exifLng', String(queuedMedia.exifLng))
-          if (queuedMedia.exifDatetime) formData.append('exifDatetime', queuedMedia.exifDatetime)
+          const result = await uploadMedia({
+            file: queuedMedia.blob,
+            fileName: queuedMedia.fileName,
+            parentType: queuedMedia.parentType,
+            parentId,
+            exifLat: queuedMedia.exifLat,
+            exifLng: queuedMedia.exifLng,
+            exifDatetime: queuedMedia.exifDatetime,
+          })
 
-          const res = await fetch('/api/media', { method: 'POST', body: formData })
-
-          const result = await res.json()
-
-          if (!res.ok || !result.success) throw new Error(result.error || 'Media upload failed')
+          if (!result.ok) {
+            // A retryable blip usually recovers on a later pass, so it stays
+            // "Queued" until the last attempt.
+            if (!result.retryable || item.retries + 1 >= MAX_RETRIES) {
+              await markMediaUploadFailed(mediaQueueId, result.error)
+            }
+            throw new Error(result.error)
+          }
 
           await removeMediaFromQueue(mediaQueueId)
           break

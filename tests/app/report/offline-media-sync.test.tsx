@@ -12,7 +12,9 @@ vi.mock('@/lib/actions/observation-actions', () => ({
   getMediaBySightingIds: vi.fn(async () => []),
   submitObservation: vi.fn(),
 }))
-vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn(() => ({})) }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn(() => ({
+  storage: { from: () => ({ uploadToSignedUrl: async () => ({ data: { path: 'p' }, error: null }) }) },
+})) }))
 vi.mock('@/components/map/location-picker', () => ({ LocationPicker: () => null }))
 vi.mock('@/components/report/media-uploader', () => ({
   MediaUploader: ({ existingMedia }: { existingMedia: { id: string; file_name: string }[] }) => (
@@ -52,11 +54,16 @@ it('reconnect retains a failed photo and uploads it on the next reconnect, refre
   expect(await getQueuedMediaById('queued-1')).toBeDefined()
   expect(screen.queryByText('Synced')).not.toBeInTheDocument()
 
-  fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true })))
+  const path = 'user-1/obs-1/object-1.png'
+  fetchMock.mockImplementation(async url => new Response(JSON.stringify(
+    url === '/api/media/upload-url'
+      ? { bucket: 'observation-media', path, token: 'token' }
+      : { success: true, media: { id: 'media-1', file_path: path } }
+  )))
   fireEvent(window, new Event('offline'))
   fireEvent(window, new Event('online'))
   await waitFor(async () => expect(await getOutboxItems()).toHaveLength(0))
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/media/upload-url', '/api/media/upload-url', '/api/media/complete'])
   expect(await getQueuedMediaById('queued-1')).toBeUndefined()
   await screen.findByText('synced.png')
 })

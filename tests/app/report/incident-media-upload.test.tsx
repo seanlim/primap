@@ -8,6 +8,9 @@ vi.mock('@/lib/utils/exif', () => ({ extractExifData: vi.fn(async () => ({})) })
 vi.mock('@/lib/offline/db', () => ({
   getMediaByClientParent: vi.fn(async () => []), saveMediaToQueue: vi.fn(), removeMediaFromQueue: vi.fn(), addToOutbox: vi.fn(),
 }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({
+  storage: { from: () => ({ uploadToSignedUrl: async () => ({ data: { path: 'p' }, error: null }) }) },
+}) }))
 vi.mock('@/components/report/use-media-urls', () => ({
   useMediaUrls: (media: { id: string }[]) => Object.fromEntries(media.map(m => [m.id, `/photos/${m.id}.png`])),
 }))
@@ -25,7 +28,9 @@ it('retains incident previews through upload progress rerenders, accumulates fil
 
   for (let i = 1; i <= 2; i++) {
     let finish!: (response: Response) => void
-    fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    fetchMock.mockImplementation(async url => url === '/api/media/upload-url'
+      ? new Response(JSON.stringify({ bucket: 'incident-media', path: `user-1/incident-1/${i}.png`, token: 'token' }))
+      : new Promise<Response>(resolve => { finish = resolve }))
     fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['photo'], `incident-${i}.png`, { type: 'image/png' })] } })
     await screen.findByText(/Uploading 1 file/)
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()

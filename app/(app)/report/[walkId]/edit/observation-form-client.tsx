@@ -406,7 +406,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const parentIds = new Set([draft.data.clientDraftId, draft.data.observationId, ...draftSightings.map(s => s.clientTempId)].filter(Boolean) as string[])
     for (const parentId of parentIds) {
       if ((await getMediaByClientParent(parentId)).length > 0) {
-        throw new Error('Some photos/videos are still queued. Reconnect to retry or remove them before uploading again.')
+        throw new Error('Some photos are still queued or failed to upload. Let them upload, or remove them before submitting.')
       }
     }
   }
@@ -899,7 +899,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     )
     for (const parentId of submitParentIds) {
       if ((await getMediaByClientParent(parentId)).length > 0) {
-        setError('Some photos are still queued offline on this device and cannot be uploaded after submission. Reconnect so they can upload, or remove them before submitting.')
+        setError('Some photos on this device are still queued or failed to upload, and cannot be added after submission. Let them upload, or remove them before submitting.')
         setShowSubmitDialog(false)
         setSaving(false)
         setSubmitting(false)

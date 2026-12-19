@@ -38,4 +38,6 @@ export interface QueuedMedia {
   exifLng: number | null
   exifDatetime: string | null
   createdAt: number
+  /** Reason the last sync attempt failed; shown on the photo instead of "Queued". */
+  uploadError?: string
 }

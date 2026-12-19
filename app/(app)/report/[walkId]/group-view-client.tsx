@@ -117,7 +117,7 @@ export function GroupViewClient({
     }
     if (queuedMediaCount > 0) {
       setShowSubmitDialog(false)
-      showToast(`${queuedMediaCount} photo${queuedMediaCount === 1 ? ' is' : 's are'} still queued offline on this device and cannot be uploaded after submission. Reconnect to let them upload first.`)
+      showToast(`${queuedMediaCount} photo${queuedMediaCount === 1 ? ' is' : 's are'} still queued or failed to upload on this device and cannot be added after submission. Let them upload, or remove them first.`)
       return
     }
     setSubmitting(true)

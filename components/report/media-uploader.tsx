@@ -17,6 +17,7 @@ import {
 } from '@/lib/offline/db'
 import { type QueuedMedia } from '@/lib/types/observation'
 import { useMediaUrls } from './use-media-urls'
+import { uploadMedia } from '@/lib/utils/upload-media'
 import { useReportMediaBudget } from './report-media-budget'
 import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, isSupportedMediaType } from '@/lib/constants/media'
 
@@ -216,29 +217,23 @@ export function MediaUploader({
           blobUrlsRef.current[tempId] = blobUrl
           setBlobUrls(prev => ({ ...prev, [tempId]: blobUrl }))
         } else {
-          // Online path: upload directly
+          const result = await uploadMedia({
+            file,
+            fileName: file.name,
+            parentType,
+            parentId,
+            exifLat: exifData.lat ?? null,
+            exifLng: exifData.lng ?? null,
+            exifDatetime: exifData.datetime ?? null,
+          })
 
-          const formData = new FormData()
-          formData.append('file', file)
-          formData.append('parentType', parentType)
-          formData.append('parentId', parentId)
-          if (exifData.lat != null) formData.append('exifLat', String(exifData.lat))
-          if (exifData.lng != null) formData.append('exifLng', String(exifData.lng))
-          if (exifData.datetime) formData.append('exifDatetime', exifData.datetime)
-
-          try {
-            const res = await fetch('/api/media', { method: 'POST', body: formData })
-            const result = await res.json()
-
-            if (!res.ok || !result.success || !result.media) {
-              // An explicit rejection must not become an offline upload.
-              setError(result.error || 'Upload failed')
-              setTimeout(() => setError(null), 5000)
-              continue
-            }
-
-            setMedia(prev => [...prev, result.media as MediaItem])
-          } catch {
+          if (result.ok) {
+            setMedia(prev => [...prev, result.media])
+          } else if (!result.retryable) {
+            // An explicit rejection must not become an offline upload.
+            setError(result.error)
+            setTimeout(() => setError(null), 5000)
+          } else {
             // Incidents have no offline fallback — surface the error to the user.
             if (parentType === 'incident') {
               setError('Failed to upload incident media — please try again')
@@ -402,9 +397,15 @@ export function MediaUploader({
                   <Loader2 className="w-4 h-4 text-gray-400 animate-spin" />
                 </div>
               )}
-              <span className="absolute bottom-1 left-1 bg-amber-500/80 text-white text-[10px] px-1.5 py-0.5 rounded-full">
-                Queued
-              </span>
+              {item.uploadError ? (
+                <span className="absolute bottom-1 left-1 bg-red-600/90 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                  Failed
+                </span>
+              ) : (
+                <span className="absolute bottom-1 left-1 bg-amber-500/80 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                  Queued
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => handleDeleteLocal(item.id)}
@@ -422,6 +423,12 @@ export function MediaUploader({
           ))}
         </div>
       )}
+
+      {localMedia.filter(item => item.uploadError).map(item => (
+        <p key={item.id} className="text-xs text-red-500 bg-red-50 px-3 py-2 rounded-lg">
+          {item.fileName} couldn&apos;t upload: {item.uploadError}. Remove it, then add it again or submit without it.
+        </p>
+      ))}
 
       {/* Error message */}
       {error && (

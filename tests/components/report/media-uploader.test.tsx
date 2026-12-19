@@ -1,7 +1,9 @@
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { MediaUploader } from '@/components/report/media-uploader'
-import { saveMediaToQueue, addToOutbox } from '@/lib/offline/db'
+import { saveMediaToQueue, addToOutbox, getMediaByClientParent } from '@/lib/offline/db'
+import { uploadMedia } from '@/lib/utils/upload-media'
+import type { Database } from '@/lib/types/database'
 
 vi.mock('@/lib/actions/observation-actions', () => ({ deleteMedia: vi.fn(async () => ({ success: true })) }))
 vi.mock('@/lib/utils/exif', () => ({ extractExifData: vi.fn(async () => ({})) }))
@@ -10,6 +12,18 @@ vi.mock('@/lib/offline/db', () => ({
   getMediaByClientParent: vi.fn(async () => []), removeMediaFromQueue: vi.fn(),
 }))
 vi.mock('@/components/report/use-media-urls', () => ({ useMediaUrls: () => ({ uploaded: '/photo.png' }) }))
+vi.mock('@/lib/utils/upload-media', () => ({ uploadMedia: vi.fn() }))
+
+const mockUploadMedia = vi.mocked(uploadMedia)
+
+function uploadedRow(overrides: Partial<Database['public']['Tables']['media']['Row']> = {}): Database['public']['Tables']['media']['Row'] {
+  return {
+    id: 'uploaded', file_path: 'path', file_name: 'test', media_type: 'PHOTO', created_at: '2026-12-19T00:00:00Z',
+    file_size: 4, exif_datetime: null, exif_lat: null, exif_lng: null,
+    incident_id: null, observation_id: 'parent-1', sighting_id: null,
+    ...overrides,
+  }
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -27,36 +41,39 @@ it.each([
   [false, 'video/quicktime'], [true, 'video/quicktime'],
   [false, 'image/heic'], [true, 'image/heic'],
 ] as const)('rejects unsupported files without uploading or queuing (offline=%s, type=%s)', async (offline, type) => {
-  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Unsupported format' })))
   fireEvent.change(picker(offline), { target: { files: [new File(['data'], 'test', { type })] } })
   await screen.findByText(/unsupported.*format/i)
-  expect(fetchMock).not.toHaveBeenCalled()
+  expect(mockUploadMedia).not.toHaveBeenCalled()
   expect(saveMediaToQueue).not.toHaveBeenCalled()
   expect(addToOutbox).not.toHaveBeenCalled()
   expect(screen.getByText('0/10')).toBeInTheDocument()
 })
-it.each([200, 403, 422])('shows a server rejection without queuing it (HTTP %s)', async status => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Upload rejected by server' }), { status }))
+// a rejection retrying can't fix (too large, wrong type, report full) must
+// surface now; queueing it is what hid the 413 behind a "Queued" badge
+it('shows a server rejection without queuing it', async () => {
+  mockUploadMedia.mockResolvedValue({ ok: false, retryable: false, error: 'Upload rejected by server' })
   fireEvent.change(picker(), { target: { files: [new File(['photo'], 'test.png', { type: 'image/png' })] } })
   await screen.findByText('Upload rejected by server')
   expect(saveMediaToQueue).not.toHaveBeenCalled()
   expect(screen.getByText('0/10')).toBeInTheDocument()
 })
 it('still queues supported files on a connectivity failure', async () => {
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  mockUploadMedia.mockResolvedValue({ ok: false, retryable: true, error: 'Failed to fetch' })
   fireEvent.change(picker(), { target: { files: [new File(['photo'], 'test.png', { type: 'image/png' })] } })
   await waitFor(() => expect(saveMediaToQueue).toHaveBeenCalled())
   await screen.findByText('1/10')
   expect(addToOutbox).toHaveBeenCalled()
 })
 it.each(['image/jpeg', 'image/png', 'image/webp'])('uploads supported %s without queuing', async type => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true, media: { id: 'uploaded', file_path: 'path', file_name: 'test', media_type: type.startsWith('video') ? 'VIDEO' : 'PHOTO' } })))
-  fireEvent.change(picker(), { target: { files: [new File(['data'], 'test', { type })] } })
+  mockUploadMedia.mockResolvedValue({ ok: true, media: uploadedRow() })
+  const file = new File(['data'], 'test', { type })
+  fireEvent.change(picker(), { target: { files: [file] } })
   await screen.findByText('1/10')
   expect(saveMediaToQueue).not.toHaveBeenCalled()
+  expect(mockUploadMedia).toHaveBeenCalledWith(expect.objectContaining({ file, parentType: 'observation', parentId: 'parent-1' }))
 })
 it('keeps incident connectivity failures visible without offline fallback', async () => {
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  mockUploadMedia.mockResolvedValue({ ok: false, retryable: true, error: 'Failed to fetch' })
   fireEvent.change(picker(false, 'incident'), { target: { files: [new File(['photo'], 'test.png', { type: 'image/png' })] } })
   await screen.findByText(/Failed to upload incident media/)
   expect(saveMediaToQueue).not.toHaveBeenCalled()
@@ -65,9 +82,9 @@ it('keeps incident connectivity failures visible without offline fallback', asyn
 it('shares capacity across sightings, reserves pending files, and frees a place after deletion', async () => {
   // The report form supplies one budget to all its uploaders.
   const { ReportMediaBudgetProvider } = await import('@/components/report/report-media-budget')
-  const uploaded = { id: 'uploaded', file_path: 'path', file_name: 'one.png', media_type: 'PHOTO' }
-  let finish!: (response: Response) => void
-  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const uploaded = uploadedRow({ file_name: 'one.png' })
+  let finish!: (result: Awaited<ReturnType<typeof uploadMedia>>) => void
+  const fetchMock = mockUploadMedia.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   const { container } = render(
     <ReportMediaBudgetProvider maxFiles={2} parents={[
       { key: 'a', clientParentId: 'a', count: 1 }, { key: 'b', clientParentId: 'b', count: 0 },
@@ -83,7 +100,7 @@ it('shares capacity across sightings, reserves pending files, and frees a place 
   // A second picker cannot claim the place reserved by B's in-flight upload.
   fireEvent.change(a, { target: { files: [new File(['photo'], 'three.png', { type: 'image/png' })] } })
   expect(fetchMock).toHaveBeenCalledTimes(1)
-  finish(new Response(JSON.stringify({ success: true, media: uploaded })))
+  finish({ ok: true, media: uploaded })
   await screen.findAllByText('2/2 in report')
   expect(screen.queryByRole('button', { name: 'Add Photos' })).not.toBeInTheDocument()
   expect(screen.getAllByRole('link', { name: 'Email Dr. Andie' })).toHaveLength(2)
@@ -105,4 +122,19 @@ it('queues files under the stable client parent so reload counts them after ID a
   const { container } = render(<MediaUploader parentType="sighting" parentId="server-id" clientParentId="client-id" existingMedia={[]} offline label="Photos" />)
   fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [new File(['photo'], 'test.png', { type: 'image/png' })] } })
   await waitFor(() => expect(saveMediaToQueue).toHaveBeenCalledWith(expect.objectContaining({ clientParentId: 'client-id', resolvedParentId: 'server-id' })))
+})
+
+// the sync worker records why an upload failed; the badge must say so instead
+// of a silent "Queued" that never clears
+it('shows a failed queued photo with its reason instead of "Queued"', async () => {
+  vi.mocked(getMediaByClientParent).mockResolvedValue([{
+    id: 'mq-1', clientParentId: 'parent-1', parentType: 'observation', resolvedParentId: 'parent-1',
+    blob: new Blob(['x'], { type: 'image/jpeg' }), fileName: 'big.jpg', fileSize: 1, mediaType: 'PHOTO',
+    exifLat: null, exifLng: null, exifDatetime: null, createdAt: 0,
+    uploadError: 'Maximum of 10 media files allowed per report',
+  }])
+  picker()
+  await screen.findByText('Failed')
+  expect(screen.queryByText('Queued')).not.toBeInTheDocument()
+  expect(screen.getByText(/couldn't upload: Maximum of 10 media files allowed per report/i)).toBeInTheDocument()
 })

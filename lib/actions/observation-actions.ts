@@ -380,12 +380,8 @@ export async function submitObservation(observationId: string, walkId: string) {
   return { success: true, attendanceWarning }
 }
 
-// NOTE: Media uploads in production go through the `/api/media` route
-// (app/api/media/route.ts), NOT through a server action. The route correctly
-// handles bucket selection, RLS, the enforce_max_media_per_report trigger,
-// and storage cleanup on insert failure. A standalone uploadMedia server
-// action used to live here but was unused outside its own tests, so it was
-// removed in favor of the canonical route handler.
+// Media uploads go through lib/utils/upload-media.ts and the
+// /api/media/upload-url + /api/media/complete routes, not a server action.
 
 export async function deleteMedia(mediaId: string) {
   const supabase = await createClient()

@@ -163,6 +163,15 @@ export async function removeMediaFromQueue(id: string) {
   await db.delete('media-queue', id)
 }
 
+export async function markMediaUploadFailed(id: string, uploadError: string) {
+  const db = await getDB()
+  // One transaction, so a delete in between can't be undone by the put.
+  const tx = db.transaction('media-queue', 'readwrite')
+  const item = await tx.store.get(id)
+  if (item) await tx.store.put({ ...item, uploadError })
+  await tx.done
+}
+
 export async function updateMediaResolvedParentId(id: string, resolvedParentId: string) {
   const db = await getDB()
   const item = await db.get('media-queue', id)

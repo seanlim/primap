@@ -12,6 +12,7 @@ const sighting = '66666666-6666-4666-8666-666666666666'
 const observationPath = `${bob}/${observation}/observation.jpg`
 const sightingPath = `${bob}/${sighting}/sighting.jpg`
 const migration = '20261023100000_submit_observation_with_cleanup.sql'
+const submissionCheckMigration = '20261219090000_allow_draft_observation_submission.sql'
 let db: PGlite
 
 function sqlFile(name: string) {
@@ -24,10 +25,11 @@ async function asMember(user: string | null = alice) {
   await db.exec('SET ROLE authenticated')
 }
 
-async function submitDirect(id = observation, walkId = walk) {
+async function submitDirect(id = observation, walkId = walk, submittedBy = alice) {
   return db.query<{ id: string; status: string }>(
-    `UPDATE public.observations SET status = 'SUBMITTED', submitted_at = now(), lat = NULL, lng = NULL
-     WHERE id = $1 AND slot_id = $2 AND status = 'DRAFT' RETURNING id, status`, [id, walkId]
+    `UPDATE public.observations
+     SET status = 'SUBMITTED', submitted_at = now(), submitted_by = $3, lat = NULL, lng = NULL
+     WHERE id = $1 AND slot_id = $2 AND status = 'DRAFT' RETURNING id, status`, [id, walkId, submittedBy]
   )
 }
 
@@ -73,10 +75,9 @@ beforeAll(async () => {
     migration,
     '20261024150000_remove_submission_rpc.sql',
     '20261025090000_enforce_report_media_limit.sql',
+    '20261129150000_add_submitted_by_to_observations.sql',
+    submissionCheckMigration,
   ]) await db.exec(sqlFile(name))
-  // Mirror the WITH CHECK fix already applied through the production dashboard.
-  await db.exec(`ALTER POLICY "Users can update own draft observations" ON public.observations
-    WITH CHECK (public.is_active_slot_member(slot_id))`)
   await db.exec('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated, service_role')
 }, 30_000)
 
@@ -177,9 +178,24 @@ describe('TypeScript submission database permissions', () => {
     expect(rows[0].prosrc).toBe(body)
   })
 
-  it('allows an authenticated member to submit with the dashboard WITH CHECK fix', async () => {
+  it('allows a member to submit their draft as themselves', async () => {
     expect((await submitDirect()).rows).toEqual([{ id: observation, status: 'SUBMITTED' }])
     expect(await snapshot()).toMatchObject({ status: 'SUBMITTED', observation_media: 1, sighting_media: 1 })
+  })
+
+  it('still lets a teammate save an ordinary draft edit', async () => {
+    await asMember(bob)
+    const { rows } = await db.query(
+      `UPDATE public.observations SET notes = 'x' WHERE id = $1 AND status = 'DRAFT' RETURNING id`, [observation]
+    )
+    expect(rows).toEqual([{ id: observation }])
+  })
+
+  it('rejects a member submitting on behalf of another member', async () => {
+    const before = await snapshot()
+    await asMember()
+    await expect(submitDirect(observation, walk, bob)).rejects.toThrow(/row-level security/)
+    expect(await snapshot()).toEqual(before)
   })
 
   it.each([null, outsider])('rejects an unauthenticated or unjoined update: %s', async user => {
@@ -230,9 +246,7 @@ describe('TypeScript submission database permissions', () => {
       await expect(submitDirect()).rejects.toThrow(/row-level security/)
       expect(await snapshot()).toEqual(before)
     } finally {
-      await db.exec(`RESET ROLE;
-        ALTER POLICY "Users can update own draft observations" ON public.observations
-        WITH CHECK (public.is_active_slot_member(slot_id))`)
+      await db.exec(`RESET ROLE; ${sqlFile(submissionCheckMigration)}`)
     }
   })
 })

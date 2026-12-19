@@ -731,15 +731,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }
 
   // --- SAVE DRAFT (LOCAL-FIRST) ---
-  const handleSaveDraft = async (silent = false): Promise<void> => {
-    if (syncingRef.current || leavingRef.current) return // Don't save during sync or after intentional departure
-    const savingSnapshot = serializeFormState(formStateRef.current)
-    setSaving(true)
-    if (!silent) { setError(''); setSavedMessage('') }
-
-    const validSightings = buildSightingsPayload()
-    const hasSightings = validSightings.length > 0
-    const formData = {
+  const buildDraftData = () => {
+    const hasSightings = sightings.some(s => s.species)
+    return {
       observationId,
       clientDraftId,
       walkCompletion: walkCompletion as 'COMPLETED' | 'PARTIAL' | 'ABORTED',
@@ -750,6 +744,51 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       lng: lng ?? undefined,
       sightings: sightings.filter(s => s.species),
     }
+  }
+
+  // Never deletes the draft: only a confirmed submit does that.
+  const applySaveResult = async (
+    formData: ReturnType<typeof buildDraftData>,
+    result: { observationId?: string; sightingIds?: string[]; serverUpdatedAt?: string },
+  ) => {
+    const newSightingIds = result.sightingIds || []
+
+    if (result.observationId) {
+      setObservationId(result.observationId)
+      setClientDraftId(result.observationId)
+    }
+    if (newSightingIds.length > 0) {
+      setSightings(prev => {
+        const validIndexes: number[] = []
+        prev.forEach((s, i) => { if (s.species) validIndexes.push(i) })
+        return prev.map((s, i) => {
+          const validIdx = validIndexes.indexOf(i)
+          if (validIdx >= 0 && validIdx < newSightingIds.length) {
+            return { ...s, id: newSightingIds[validIdx] }
+          }
+          return s
+        })
+      })
+    }
+
+    await putDraft(slot.id, {
+      ...formData,
+      observationId: result.observationId || formData.observationId,
+      sightings: formData.sightings.map((s, i) => ({
+        ...s,
+        id: i < newSightingIds.length ? newSightingIds[i] : s.id,
+      })),
+    }, result.serverUpdatedAt ?? null)
+  }
+
+  const handleSaveDraft = async (silent = false): Promise<void> => {
+    if (syncingRef.current || leavingRef.current) return // Don't save during sync or after intentional departure
+    const savingSnapshot = serializeFormState(formStateRef.current)
+    setSaving(true)
+    if (!silent) { setError(''); setSavedMessage('') }
+
+    const validSightings = buildSightingsPayload()
+    const formData = buildDraftData()
 
     // 1. Always write to IndexedDB first (local-first)
     const existingDraft = await getDraft(slot.id)
@@ -771,7 +810,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       observationId,
       walkCompletion: walkCompletion,
       completionComment: completionComment || undefined,
-      outcome: hasSightings ? 'SIGHTED' : 'NOT_SIGHTED',
+      outcome: formData.outcome,
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
@@ -789,38 +828,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       if (!silent) setError(result.error)
       else setSavedMessage('Saved locally')
     } else {
-      // 4. Update draft with server IDs + serverUpdatedAt (NEVER delete draft)
-      const newObsId = result.observationId || observationId
-      const newSightingIds = result.sightingIds || []
-
-      if (result.observationId) {
-        setObservationId(result.observationId)
-        setClientDraftId(result.observationId)
-      }
-      if (newSightingIds.length > 0) {
-        setSightings(prev => {
-          const validIndexes: number[] = []
-          prev.forEach((s, i) => { if (s.species) validIndexes.push(i) })
-          return prev.map((s, i) => {
-            const validIdx = validIndexes.indexOf(i)
-            if (validIdx >= 0 && validIdx < newSightingIds.length) {
-              return { ...s, id: newSightingIds[validIdx] }
-            }
-            return s
-          })
-        })
-      }
-
-      // Update IndexedDB with server-assigned IDs
-      const updatedSightings = sightings.filter(s => s.species).map((s, i) => ({
-        ...s,
-        id: i < newSightingIds.length ? newSightingIds[i] : s.id,
-      }))
-      await putDraft(slot.id, {
-        ...formData,
-        observationId: newObsId,
-        sightings: updatedSightings,
-      }, result.serverUpdatedAt ?? null)
+      await applySaveResult(formData, result)
       updateServerSnapshot(savingSnapshot)
 
       setSavedMessage('Synced')
@@ -939,6 +947,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       setSubmitting(false)
       return
     }
+
+    // The save advanced the server version; record it before submitting so a
+    // failed submit does not leave a stale version that the next sync reports as a conflict.
+    await applySaveResult(buildDraftData(), saveResult)
+    updateServerSnapshot()
 
     const submitResult = await submitObservation(obsId, slot.id)
     if (submitResult.error) {

@@ -171,6 +171,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const isClient = useSyncExternalStore(subscribeNothing, () => true, () => false)
   const saveRetryAttemptRef = useRef(0)
   const mountedRef = useRef(true)
+  const submittingRef = useRef(false)
   const saveRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pendingPhoto, setPendingPhoto] = useState<{ index: number; details: PhotoDetails } | null>(null)
   const pendingPhotoSighting = pendingPhoto ? sightings[pendingPhoto.index] : undefined
@@ -932,7 +933,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }
 
   const handleSaveDraft = async (silent = false): Promise<void> => {
-    if (syncingRef.current || leavingRef.current) return // Don't save during sync or after intentional departure
+    if (syncingRef.current || leavingRef.current || submittingRef.current) return // Don't save during sync, submit or after intentional departure
     const savingSnapshot = serializeFormState(formStateRef.current)
     setSaving(true)
     if (!silent) setError('')
@@ -1031,7 +1032,20 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setShowSubmitDialog(true)
   }
 
+  // Submit saves the draft itself; an autosave or retry in between would race it with the same version.
   const confirmSubmit = async () => {
+    if (submittingRef.current) return
+    submittingRef.current = true
+    if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current)
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    try {
+      await submitReport()
+    } finally {
+      submittingRef.current = false
+    }
+  }
+
+  const submitReport = async () => {
     if (submitting) return // guard against double-submit
     setSaving(true)
     setSubmitting(true)

@@ -35,6 +35,8 @@ beforeEach(() => {
   })
   vi.mocked(getDraft).mockImplementation(async () => stored)
   vi.mocked(saveDraft).mockResolvedValue(saved)
+  vi.mocked(getObservationMeta).mockResolvedValue(null)
+  vi.mocked(getObservationFull).mockResolvedValue(null)
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
 })
 
@@ -227,4 +229,23 @@ it('stops retrying once the editor is closed', async () => {
   await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(1))
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2500)) })
   expect(saveDraft).toHaveBeenCalledTimes(1)
+})
+
+// A retry landing mid-submit sent a second save with the same version and could abort the submit as a conflict.
+it('holds automatic retries while the report is being submitted', async () => {
+  vi.mocked(submitObservation).mockImplementation(() => new Promise(() => {}))
+  await openEditor({
+    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
+    notes: null, lat: 1.35, lng: 103.8, serverUpdatedAt: '2026-10-25T00:00:00Z', media: [], sightings: [],
+  })
+  await waitFor(() => expect(saveDraft).toHaveBeenCalled())
+  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  await within(bar()).findByText('Save failed. Retrying...')
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Submit Report' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+  await waitFor(() => expect(submitObservation).toHaveBeenCalled())
+  const callsAtSubmit = vi.mocked(saveDraft).mock.calls.length
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 2500)) })
+  expect(saveDraft).toHaveBeenCalledTimes(callsAtSubmit)
 })

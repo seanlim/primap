@@ -3,7 +3,7 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { useRouter } from 'next/navigation'
 import { ObservationFormClient } from '@/app/(app)/report/[walkId]/edit/observation-form-client'
 import { getDraft, putDraft } from '@/lib/offline/db'
-import { saveDraft, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
+import { saveDraft, getObservationMeta, getObservationFull, submitObservation } from '@/lib/actions/observation-actions'
 
 vi.mock('@/lib/actions/observation-actions', () => ({
   saveDraft: vi.fn(),
@@ -203,4 +203,17 @@ it('starts the retry wait again after a reconnect sync gets through', async () =
   vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
   await saveNow()
   expect(retryDelays.at(-1)).toBe(2000)
+})
+
+it('replaces an old error with the save status once a save gets through', async () => {
+  vi.mocked(submitObservation).mockResolvedValue({ error: 'Submission closed for this walk' })
+  await openEditor({
+    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
+    notes: null, lat: 1.35, lng: 103.8, serverUpdatedAt: '2026-10-25T00:00:00Z', media: [], sightings: [],
+  })
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Submit Report' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+  await within(bar()).findByText('Submission closed for this walk')
+  typeNotes('fixed it')
+  expect(await within(bar()).findByText(/^Saved \d{2}:\d{2}$/, {}, { timeout: 3000 })).toBeInTheDocument()
 })

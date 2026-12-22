@@ -512,6 +512,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const markServerSaved = () => {
     if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
     saveRetryAttemptRef.current = 0
+    setError('')
     setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
   }
 

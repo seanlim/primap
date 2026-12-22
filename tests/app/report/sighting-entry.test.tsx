@@ -23,8 +23,8 @@ vi.mock('@/components/map/location-picker', () => ({
   ),
 }))
 vi.mock('@/components/report/media-uploader', () => ({
-  MediaUploader: ({ onExifDatetime }: { onExifDatetime?: (datetime: string) => void }) => (
-    <button type="button" onClick={() => onExifDatetime?.('2026-10-26T07:42')}>Stub photo taken 07:42</button>
+  MediaUploader: ({ onUsePhotoDetails }: { onUsePhotoDetails?: (details: { time: string | null; lat: number | null; lng: number | null }) => void }) => (
+    <button type="button" onClick={() => onUsePhotoDetails?.({ time: '07:42', lat: 1.37645, lng: 103.78452 })}>Stub use photo 07:42</button>
   ),
 }))
 
@@ -136,20 +136,15 @@ it('starts the next sighting at the previous sighting time', async () => {
   expect(times[1]).toHaveValue('07:40')
 })
 
-it('takes the photo time while the time is still the default', async () => {
+// User decision on #148: a photo only changes the form when the volunteer taps Use on it.
+it('applies a chosen photo time and location to the sighting', async () => {
   await openEditor()
   await addSightingWithSpecies()
-  fireEvent.click(screen.getByRole('button', { name: 'Stub photo taken 07:42' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Stub use photo 07:42' }))
   expect(screen.getByLabelText('Time')).toHaveValue('07:42')
-  await waitFor(() => expect(lastSavedSighting(0)?.observed_at).toBe('2026-10-25T07:42'), { timeout: 3000 })
-})
-
-it('keeps a time the volunteer typed when a photo is added', async () => {
-  await openEditor()
-  await addSightingWithSpecies()
-  fireEvent.change(screen.getByLabelText('Time'), { target: { value: '09:05' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Stub photo taken 07:42' }))
-  expect(screen.getByLabelText('Time')).toHaveValue('09:05')
+  await waitFor(() => expect(lastSavedSighting(0)).toMatchObject({
+    observed_at: '2026-10-25T07:42', lat: 1.37645, lng: 103.78452, location_accuracy_m: null,
+  }), { timeout: 3000 })
 })
 
 // Add Sighting sat ~40 px above Sighting #1's trash icon; a volunteer nearly deleted one.

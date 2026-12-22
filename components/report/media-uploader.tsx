@@ -21,6 +21,36 @@ import { uploadMedia } from '@/lib/utils/upload-media'
 import { useReportMediaBudget } from './report-media-budget'
 import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, isSupportedMediaType } from '@/lib/constants/media'
 
+export interface PhotoDetails {
+  time: string | null
+  lat: number | null
+  lng: number | null
+}
+
+interface PickedPhotoDetails extends PhotoDetails {
+  mediaId: string
+  fileName: string
+}
+
+function pickedDetailsFrom(
+  fileName: string,
+  exif: Awaited<ReturnType<typeof extractExifData>>,
+): Omit<PickedPhotoDetails, 'mediaId'> | null {
+  const hasLocation = exif.lat != null && exif.lng != null
+  if (!exif.datetime && !hasLocation) return null
+  return {
+    fileName,
+    time: exif.datetime?.slice(11, 16) ?? null,
+    lat: hasLocation ? exif.lat : null,
+    lng: hasLocation ? exif.lng : null,
+  }
+}
+
+function describePhotoDetails({ time, lat, lng }: PhotoDetails) {
+  const location = lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'no location'
+  return `${time ?? 'no time'} · ${location}`
+}
+
 export interface MediaItem {
   id: string
   file_path: string
@@ -34,8 +64,11 @@ interface MediaUploaderProps {
   existingMedia: MediaItem[]
   maxFiles?: number
   label?: string
-  onExifGps?: (lat: number, lng: number) => void
-  onExifDatetime?: (datetime: string) => void
+  /**
+   * Offers each photo picked in this session that carries a capture time or
+   * location; called only when the volunteer taps Use on one of them.
+   */
+  onUsePhotoDetails?: (details: PhotoDetails) => void
   offline?: boolean
   clientParentId?: string
   syncKey?: number
@@ -66,8 +99,7 @@ export function MediaUploader({
   existingMedia,
   maxFiles = 10,
   label,
-  onExifGps,
-  onExifDatetime,
+  onUsePhotoDetails,
   offline = false,
   syncKey = 0,
   clientParentId,
@@ -98,6 +130,10 @@ export function MediaUploader({
   onMediaChangeRef.current = onMediaChange
   useEffect(() => { onMediaChangeRef.current?.(media) }, [media])
   const [localMedia, setLocalMedia] = useState<QueuedMedia[]>([])
+  const [pickedDetails, setPickedDetails] = useState<PickedPhotoDetails[]>([])
+  const listedDetails = pickedDetails.filter(details =>
+    media.some(item => item.id === details.mediaId) || localMedia.some(item => item.id === details.mediaId)
+  )
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
   const blobUrlsRef = useRef<Record<string, string>>({})
@@ -169,21 +205,11 @@ export function MediaUploader({
     updateUploadingCount(filesToUpload.length)
     setUploading(prev => new Set([...prev, ...filesToUpload.map(item => item.tempId)]))
 
-    let gpsFired = false
-    let datetimeFired = false
-
     for (const { file, tempId } of filesToUpload) {
       try {
         // Extract EXIF (works offline)
         const exifData = await extractExifData(file)
-        if (!gpsFired && exifData.lat && exifData.lng && onExifGps) {
-          onExifGps(exifData.lat, exifData.lng)
-          gpsFired = true
-        }
-        if (!datetimeFired && exifData.datetime && onExifDatetime) {
-          onExifDatetime(exifData.datetime)
-          datetimeFired = true
-        }
+        const picked = onUsePhotoDetails ? pickedDetailsFrom(file.name, exifData) : null
 
         if (offline || !parentId) {
           // Incidents do not have an offline path — they require an online
@@ -213,6 +239,7 @@ export function MediaUploader({
 
           // Update local state for preview
           setLocalMedia(prev => [...prev, queuedItem])
+          if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: tempId }])
           const blobUrl = URL.createObjectURL(file)
           blobUrlsRef.current[tempId] = blobUrl
           setBlobUrls(prev => ({ ...prev, [tempId]: blobUrl }))
@@ -229,6 +256,7 @@ export function MediaUploader({
 
           if (result.ok) {
             setMedia(prev => [...prev, result.media])
+            if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: result.media.id }])
           } else if (!result.retryable) {
             // An explicit rejection must not become an offline upload.
             setError(result.error)
@@ -257,6 +285,7 @@ export function MediaUploader({
               await saveMediaToQueue(queuedItem)
               await addToOutbox('UPLOAD_MEDIA', { mediaQueueId: tempId }, effectiveParentId)
               setLocalMedia(prev => [...prev, queuedItem])
+          if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: tempId }])
               const blobUrl = URL.createObjectURL(file)
               blobUrlsRef.current[tempId] = blobUrl
               setBlobUrls(prev => ({ ...prev, [tempId]: blobUrl }))
@@ -419,6 +448,28 @@ export function MediaUploader({
           {Array.from(uploading).map(id => (
             <div key={id} className="aspect-square rounded-lg bg-gray-100 flex items-center justify-center">
               <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {onUsePhotoDetails && listedDetails.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-gray-500">From your photos</p>
+          {listedDetails.map(({ mediaId, fileName, ...details }) => (
+            <div key={mediaId} className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2">
+              <span className="min-w-0 text-xs text-gray-600">
+                <span className="block truncate text-gray-400">{fileName}</span>
+                <span>{describePhotoDetails(details)}</span>
+              </span>
+              <button
+                type="button"
+                aria-label={`Use time and location from ${fileName}`}
+                onClick={() => onUsePhotoDetails(details)}
+                className="shrink-0 rounded-lg border border-green-600 px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-50"
+              >
+                Use
+              </button>
             </div>
           ))}
         </div>

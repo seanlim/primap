@@ -136,8 +136,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const wasOfflineRef = useRef(false)
   const leavingRef = useRef(false)
   const pendingUploadsRef = useRef(new Set<string>())
-  // Sightings whose time is still the add-time default, so a photo's EXIF time may replace it.
-  const defaultTimeIdsRef = useRef(new Set<string>())
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const router = useRouter()
 
@@ -721,7 +719,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     const previousTime = sightings.at(-1)?.observedAt.slice(11, 16)
     const clientTempId = crypto.randomUUID()
-    defaultTimeIdsRef.current.add(clientTempId)
     setJustAddedId(clientTempId)
     setExpandedId(clientTempId)
 
@@ -1230,7 +1227,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                           id={`time-${sighting.clientTempId}`}
                           value={sighting.observedAt.slice(11, 16)}
                           onChange={(time) => {
-                            defaultTimeIdsRef.current.delete(sighting.clientTempId)
                             updateSighting(index, 'observedAt', onWalkDate(time))
                           }}
                           className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
@@ -1279,16 +1275,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                         onUploadingChange={trackUploads}
                         onMediaChange={media => setSightings(prev => prev.map(s => s.clientTempId === sighting.clientTempId && s.media !== media ? { ...s, media } : s))}
                         maxFiles={maxMediaPerReport}
-                        onExifGps={(exifLat, exifLng) => {
-                          if (!sighting.lat && !sighting.lng) {
-                            updateSighting(index, 'lat', exifLat)
-                            updateSighting(index, 'lng', exifLng)
-                          }
-                        }}
-                        onExifDatetime={(datetime) => {
-                          if (!sighting.observedAt || defaultTimeIdsRef.current.has(sighting.clientTempId)) {
-                            defaultTimeIdsRef.current.delete(sighting.clientTempId)
-                            updateSighting(index, 'observedAt', onWalkDate(datetime.slice(11, 16)))
+                        onUsePhotoDetails={({ time, lat: photoLat, lng: photoLng }) => {
+                          if (time) updateSighting(index, 'observedAt', onWalkDate(time))
+                          if (photoLat !== null && photoLng !== null) {
+                            updateSighting(index, 'lat', photoLat)
+                            updateSighting(index, 'lng', photoLng)
+                            updateSighting(index, 'locationAccuracyM', null)
                           }
                         }}
                         offline={!isOnline}
@@ -1365,14 +1357,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             onUploadingChange={trackUploads}
             onMediaChange={setObservationMedia}
             maxFiles={maxMediaPerReport}
-            onExifGps={(exifLat, exifLng) => {
-              if (!lat && !lng) {
-                setLat(exifLat)
-                setLng(exifLng)
-                setLocationAccuracyM(null)
-                triggerDebouncedSave()
-              }
-            }}
             offline={!isOnline}
             syncKey={mediaSyncKey}
           />

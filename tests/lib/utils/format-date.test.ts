@@ -1,4 +1,4 @@
-import { formatDate, formatSightingTime, parseTime24 } from '@/lib/utils/format-date'
+import { formatDate, formatSightingTime, formatTime_HH_MM, parseTime24 } from '@/lib/utils/format-date'
 
 describe('formatDate', () => {
   // Use a fixed date for predictable output
@@ -92,4 +92,8 @@ describe('formatSightingTime', () => {
     expect(text).toContain('22 Dec 2026')
     expect(text).not.toMatch(/pm/i)
   })
+})
+
+it('prints a time just after midnight as 00:05', () => {
+  expect(formatTime_HH_MM(new Date(2026, 0, 1, 0, 5))).toBe('00:05')
 })

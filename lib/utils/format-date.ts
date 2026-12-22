@@ -46,7 +46,8 @@ export function formatTime_HH_MM(timestamp: string | Date): string {
   return d.toLocaleTimeString(LOCALE, {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    // hour12: false lets some engines print midnight as 24:05; this time can become a sighting time.
+    hourCycle: 'h23',
   });
 }
 

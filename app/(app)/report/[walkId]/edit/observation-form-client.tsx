@@ -1356,6 +1356,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                         lat={sighting.lat}
                         lng={sighting.lng}
                         accuracy={sighting.locationAccuracyM}
+                        active={expanded}
                         onLocationChange={(newLat, newLng, accuracy) => {
                           updateSighting(index, 'lat', newLat)
                           updateSighting(index, 'lng', newLng)

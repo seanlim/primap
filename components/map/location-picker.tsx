@@ -13,6 +13,8 @@ interface LocationPickerProps {
   accuracy?: number | null;
   onLocationChange: (lat: number, lng: number, accuracy: number | null) => void;
   className?: string;
+  /** Whether the picker is on screen; GPS is only watched while it is. */
+  active?: boolean;
 }
 
 interface GpsFix {
@@ -53,6 +55,7 @@ export function LocationPicker({
   accuracy = null,
   onLocationChange,
   className = "w-full h-48 rounded-xl overflow-hidden",
+  active = true,
 }: LocationPickerProps) {
   const mapRef = useRef<LeafletMap | null>(null);
   const fieldId = useId();
@@ -155,12 +158,14 @@ export function LocationPicker({
 
   // GPS works without a network, so a missing location starts a watch even offline.
   useEffect(() => {
+    if (!active) return;
     if (!hasCoords) startWatching();
     return () => {
       if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [active]);
 
   useEffect(() => {
     if (fix) mapRef.current?.flyTo([fix.lat, fix.lng], PICKER_ZOOM);

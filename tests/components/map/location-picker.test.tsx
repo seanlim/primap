@@ -140,3 +140,13 @@ it.each([
   expect(mapProps.dragging).toBe(dragging)
   vi.unstubAllGlobals()
 })
+
+// Collapsed sightings stay mounted; each kept a high-accuracy GPS watch running and drained the battery.
+it('watches GPS only while its sighting is open', () => {
+  const { rerender } = render(<LocationPicker lat={null} lng={null} active={false} onLocationChange={vi.fn()} />)
+  expect(watchPosition).not.toHaveBeenCalled()
+  rerender(<LocationPicker lat={null} lng={null} active onLocationChange={vi.fn()} />)
+  expect(watchPosition).toHaveBeenCalledTimes(1)
+  rerender(<LocationPicker lat={null} lng={null} active={false} onLocationChange={vi.fn()} />)
+  expect(clearWatch).toHaveBeenCalledWith(7)
+})

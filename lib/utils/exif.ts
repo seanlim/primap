@@ -1,6 +1,6 @@
 import exifr from 'exifr'
 
-interface ExifData {
+export interface ExifData {
   lat: number | null
   lng: number | null
   datetime: string | null
@@ -26,9 +26,7 @@ export async function extractExifData(file: File): Promise<ExifData> {
     const parsed = await exifr.parse(file, ['DateTimeOriginal'])
     if (parsed?.DateTimeOriginal) {
       const dt = parsed.DateTimeOriginal
-      if (dt instanceof Date) {
-        result.datetime = dt.toISOString().slice(0, 16) // format for datetime-local input
-      }
+      if (dt instanceof Date) result.datetime = dt.toISOString()
     }
   } catch {
     // Date extraction failed, continue

@@ -149,6 +149,8 @@ type MapProps = {
   initialZoom?: number;
   /** Called once the underlying Leaflet map instance is ready for control */
   onReady?: () => void;
+  /** Drag-to-pan; turned off on touch screens so a swipe scrolls the page. */
+  dragging?: boolean;
 };
 
 export const Map = React.forwardRef<LeafLetMap, MapProps>(
@@ -160,6 +162,7 @@ export const Map = React.forwardRef<LeafLetMap, MapProps>(
       heightPx = 200,
       onClick,
       onReady,
+      dragging = true,
     },
     ref,
   ) => {
@@ -190,6 +193,7 @@ export const Map = React.forwardRef<LeafLetMap, MapProps>(
           style={{ height: "100%", width: "100%" }}
           maxZoom={19}
           minZoom={11}
+          dragging={dragging}
         >
           {/* Official OneMap Tile Server API Endpoint */}
           <TileLayer

@@ -1,4 +1,4 @@
-import { formatDate } from '@/lib/utils/format-date'
+import { formatDate, formatSightingTime, formatTime_HH_MM, parseTime24 } from '@/lib/utils/format-date'
 
 describe('formatDate', () => {
   // Use a fixed date for predictable output
@@ -65,4 +65,35 @@ describe('formatDate', () => {
     expect(result).toBeDefined()
     expect(result.length).toBeGreaterThan(0)
   })
+})
+
+// en-SG devices showed AM/PM; a post-survey 09:00 was entered as 9 PM.
+describe('parseTime24', () => {
+  it.each([
+    ['0930', '09:30'],
+    ['930', '09:30'],
+    ['9:30', '09:30'],
+    ['21:05', '21:05'],
+    ['00:00', '00:00'],
+    ['23:59', '23:59'],
+  ])('reads %s as %s', (text, expected) => {
+    expect(parseTime24(text)).toBe(expected)
+  })
+
+  it.each(['24:00', '12:60', '', '9', 'ab:cd', '1:2:3'])('rejects %j', (text) => {
+    expect(parseTime24(text)).toBeNull()
+  })
+})
+
+describe('formatSightingTime', () => {
+  it('prints the stored wall-clock time in 24-hour form', () => {
+    const text = formatSightingTime('2026-12-22T21:05:00+00:00')
+    expect(text).toContain('21:05')
+    expect(text).toContain('22 Dec 2026')
+    expect(text).not.toMatch(/pm/i)
+  })
+})
+
+it('prints a time just after midnight as 00:05', () => {
+  expect(formatTime_HH_MM(new Date(2026, 0, 1, 0, 5))).toBe('00:05')
 })

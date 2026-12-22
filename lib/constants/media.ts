@@ -6,6 +6,12 @@ export const SUPPORTED_MEDIA_TYPES = [
 ] as const
 
 export const UNSUPPORTED_MEDIA_MESSAGE = 'Unsupported media format. Use JPEG, PNG or WebP photos only.'
+export const HEIC_MEDIA_MESSAGE = "HEIC photos aren't supported yet. Export them as JPEG, then add them again."
+
+/** iPhone and macOS Photos files; some browsers report no MIME type for them, so the name counts too. */
+export function isHeicFile(file: File) {
+  return /^image\/hei[cf]$/.test(file.type) || /\.hei[cf]$/i.test(file.name)
+}
 
 export type SupportedMediaType = (typeof SUPPORTED_MEDIA_TYPES)[number]
 

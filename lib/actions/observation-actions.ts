@@ -20,6 +20,7 @@ interface SightingInput {
   observed_at?: string
   lat: number
   lng: number
+  location_accuracy_m?: number | null
   notes?: string
 }
 
@@ -32,6 +33,7 @@ interface SaveDraftInput {
   notes?: string
   lat?: number
   lng?: number
+  locationAccuracyM?: number | null
   clientDraftId?: string
   sightings?: SightingInput[]
   userAgent?: string
@@ -79,8 +81,9 @@ export async function saveDraft(input: SaveDraftInput) {
         completion_comment: input.completionComment || null,
         outcome: input.outcome,
         notes: input.notes,
-        lat: input.lat,
-        lng: input.lng,
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
+        location_accuracy_m: input.locationAccuracyM ?? null,
         last_user_agent: input.userAgent || null,
       })
       .eq('id', observationId)
@@ -108,8 +111,9 @@ export async function saveDraft(input: SaveDraftInput) {
         completion_comment: input.completionComment || null,
         outcome: input.outcome,
         notes: input.notes,
-        lat: input.lat,
-        lng: input.lng,
+        lat: input.lat ?? null,
+        lng: input.lng ?? null,
+        location_accuracy_m: input.locationAccuracyM ?? null,
         status: 'DRAFT',
         client_draft_id: input.clientDraftId,
         last_user_agent: input.userAgent || null,
@@ -167,6 +171,7 @@ export async function saveDraft(input: SaveDraftInput) {
             observed_at: s.observed_at || null,
             lat: s.lat,
             lng: s.lng,
+            location_accuracy_m: s.location_accuracy_m ?? null,
             notes: s.notes || null,
           })
           .eq('id', s.id)
@@ -183,6 +188,7 @@ export async function saveDraft(input: SaveDraftInput) {
             observed_at: s.observed_at || null,
             lat: s.lat,
             lng: s.lng,
+            location_accuracy_m: s.location_accuracy_m ?? null,
             notes: s.notes || null,
           })
           .select('id')
@@ -251,7 +257,7 @@ export async function submitObservation(observationId: string, walkId: string) {
 
   const { data: obs, error: readError } = await supabase
     .from('observations')
-    .select('id, updated_at, walk_completion, outcome, lat, lng, sightings(lat, lng, species, species_other)')
+    .select('id, updated_at, walk_completion, outcome, lat, lng, sightings(*)')
     .eq('id', observationId)
     .eq('slot_id', walkId)
     .eq('status', 'DRAFT')
@@ -269,6 +275,9 @@ export async function submitObservation(observationId: string, walkId: string) {
     for (const sighting of obs.sightings) {
       if (!sighting.lat || !sighting.lng) {
         return { error: 'GPS location is required for each sighting.' }
+      }
+      if (!sighting.count?.trim()) {
+        return { error: 'Count is required for each sighting.' }
       }
       if (sighting.species === 'OTHER' && !sighting.species_other?.trim()) {
         return { error: 'Species name is required when "Other" is selected.' }
@@ -468,6 +477,7 @@ export async function getObservationFull(walkId: string) {
     notes: data.notes,
     lat: data.lat,
     lng: data.lng,
+    locationAccuracyM: data.location_accuracy_m,
     serverUpdatedAt: data.updated_at,
     sightings: (data.sightings as Array<Record<string, unknown>>).map((s: Record<string, unknown>) => ({
       id: s.id as string,
@@ -477,6 +487,7 @@ export async function getObservationFull(walkId: string) {
       observedAt: (s.observed_at as string)?.slice(0, 16) ?? null,
       lat: s.lat as number,
       lng: s.lng as number,
+      locationAccuracyM: (s.location_accuracy_m as number | null) ?? null,
       notes: s.notes as string | null,
       media: s.media as Array<{ id: string; file_path: string; file_name: string; media_type: string }>,
     })),

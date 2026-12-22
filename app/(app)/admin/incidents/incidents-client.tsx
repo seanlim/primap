@@ -110,7 +110,7 @@ export function IncidentsClient({
                           <p className="font-medium text-gray-900">{INCIDENT_TYPE_LABELS[inc.type as IncidentType] || inc.type}</p>
                           <p className="mt-1 text-sm text-gray-700">{inc.description}</p>
                           <p className="mt-2 text-xs text-gray-400">
-                            by {inc.reportedBy} · {new Date(inc.createdAt).toLocaleString('en-SG')}
+                            by {inc.reportedBy} · {new Date(inc.createdAt).toLocaleString('en-SG', { hourCycle: 'h23' })}
                           </p>
                           <MediaGallery media={inc.media} bucket="incident-media" />
                           {inc.resolved && inc.resolvedNotes && (

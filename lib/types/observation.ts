@@ -9,6 +9,8 @@ export interface SightingForm {
   observedAt: string
   lat: number | null
   lng: number | null
+  /** Accuracy in metres of a locked GPS fix; null when typed, map-tapped or from photo EXIF. */
+  locationAccuracyM: number | null
   notes: string
   media: MediaItem[]
 }
@@ -21,6 +23,7 @@ export interface OfflineDraftInput {
   notes?: string
   lat?: number
   lng?: number
+  locationAccuracyM?: number | null
   clientDraftId?: string
   sightings?: SightingForm[]
 }

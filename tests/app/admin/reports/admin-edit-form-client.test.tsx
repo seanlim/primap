@@ -95,6 +95,7 @@ interface TestSighting {
   observedAt: string | null
   lat: number
   lng: number
+  locationAccuracyM: number | null
   notes: string | null
   media: MediaItem[]
 }
@@ -108,6 +109,7 @@ interface TestObservation {
   notes: string | null
   lat: number | null
   lng: number | null
+  locationAccuracyM: number | null
   status: string
   sightings: TestSighting[]
   media: MediaItem[]
@@ -122,6 +124,7 @@ const sightedObservation: TestObservation = {
   notes: 'Saw primates',
   lat: null,
   lng: null,
+  locationAccuracyM: null,
   status: 'SUBMITTED',
   sightings: [
     {
@@ -132,6 +135,7 @@ const sightedObservation: TestObservation = {
       observedAt: '2026-04-01T08:30',
       lat: 1.36,
       lng: 103.83,
+      locationAccuracyM: 6,
       notes: 'Near trail',
       media: [{ id: 'm1', file_path: 'p.jpg', file_name: 'p.jpg', media_type: 'PHOTO' }],
     },
@@ -148,6 +152,7 @@ const notSightedObservation: TestObservation = {
   notes: 'No primates today',
   lat: 1.35,
   lng: 103.82,
+  locationAccuracyM: null,
   status: 'SUBMITTED',
   sightings: [],
   media: [{ id: 'm2', file_path: 'q.jpg', file_name: 'q.jpg', media_type: 'PHOTO' }],
@@ -204,7 +209,8 @@ describe('AdminEditFormClient', () => {
       renderForm()
       expect(screen.getByText('Sighting #1')).toBeInTheDocument()
       expect(screen.getByDisplayValue('3')).toBeInTheDocument()
-      expect(screen.getByDisplayValue('2026-04-01T08:30')).toBeInTheDocument()
+      expect(screen.getByLabelText('Time')).toHaveValue('08:30')
+      expect(screen.getByLabelText('Time')).toHaveAttribute('placeholder', 'HH:MM')
     })
 
     it('pre-fills notes', () => {
@@ -277,18 +283,24 @@ describe('AdminEditFormClient', () => {
       renderForm()
       expect(screen.getByText('Sighting #1')).toBeInTheDocument()
 
-      // Click the delete button (Trash2 icon button)
-      const deleteButtons = screen.getAllByRole('button').filter((btn) =>
-        btn.querySelector('svg')
-      )
-      // Find the trash button in the sighting card
-      const trashBtn = deleteButtons.find((btn) => {
-        const parent = btn.closest('.border.border-gray-200')
-        return parent !== null
-      })
-      if (trashBtn) fireEvent.click(trashBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+      expect(screen.getByTestId('confirmation-dialog')).toHaveTextContent("Sighting #1 (Raffles' Banded Langur)")
+      fireEvent.click(screen.getByTestId('confirm-btn'))
 
       expect(screen.queryByText('Sighting #1')).not.toBeInTheDocument()
+    })
+
+    it('keeps the sighting when the delete is cancelled', () => {
+      renderForm()
+      fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+      fireEvent.click(screen.getByTestId('cancel-btn'))
+      expect(screen.getByText('Sighting #1')).toBeInTheDocument()
+    })
+
+    it('puts Add Sighting after the last sighting', () => {
+      renderForm()
+      const add = screen.getByRole('button', { name: /Add Sighting/ })
+      expect(screen.getByText('Sighting #1').compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
     it('shows species name field when OTHER is selected', () => {
@@ -351,6 +363,7 @@ describe('AdminEditFormClient', () => {
             observedAt: null,
             lat: 1.36,
             lng: 103.83,
+            locationAccuracyM: null,
             notes: null,
             media: [],
           },
@@ -376,6 +389,7 @@ describe('AdminEditFormClient', () => {
             observedAt: null,
             lat: 0,
             lng: 0,
+            locationAccuracyM: null,
             notes: null,
             media: [],
           },
@@ -416,6 +430,7 @@ describe('AdminEditFormClient', () => {
             observedAt: null,
             lat: 0,
             lng: 0,
+            locationAccuracyM: null,
             notes: null,
             media: [],
           },
@@ -440,6 +455,23 @@ describe('AdminEditFormClient', () => {
       expect(
         screen.getByText(/overwrite the original submission/i)
       ).toBeInTheDocument()
+    })
+
+    // User decision: a sighting happens on its walk, so an edited time always lands on the walk date.
+    it('puts an edited time on the walk date', async () => {
+      mockAdminUpdateObservation.mockResolvedValueOnce({ success: true })
+      renderForm({
+        ...sightedObservation,
+        sightings: [{ ...sightedObservation.sightings[0], observedAt: '2026-03-31T23:50' }],
+      })
+
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '21:05' } })
+      fireEvent.click(screen.getByText('Save Changes'))
+      fireEvent.click(screen.getByTestId('confirm-btn'))
+
+      await waitFor(() => {
+        expect(mockAdminUpdateObservation.mock.calls.at(-1)?.[0].sightings[0].observed_at).toBe('2026-04-01T21:05')
+      })
     })
 
     it('calls adminUpdateObservation on confirm', async () => {
@@ -532,15 +564,8 @@ describe('AdminEditFormClient', () => {
       }
       renderForm(obsWithGps)
 
-      // Remove the sighting
-      const deleteButtons = screen.getAllByRole('button').filter((btn) =>
-        btn.querySelector('svg')
-      )
-      const trashBtn = deleteButtons.find((btn) => {
-        const parent = btn.closest('.border.border-gray-200')
-        return parent !== null
-      })
-      if (trashBtn) fireEvent.click(trashBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+      fireEvent.click(screen.getByTestId('confirm-btn'))
 
       // Now set location via LocationPicker mock
       fireEvent.click(screen.getByTestId('set-location'))

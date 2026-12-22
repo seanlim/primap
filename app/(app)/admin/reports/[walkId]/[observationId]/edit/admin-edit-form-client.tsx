@@ -4,11 +4,14 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import Link from 'next/link'
-import { formatDate } from '@/lib/utils/format-date'
+import { formatDate, wallClockTime } from '@/lib/utils/format-date'
 import { adminUpdateObservation, adminDeleteMedia } from '@/lib/actions/admin-observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
+import { TimeInput } from '@/components/report/time-input'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { DeleteSightingDialog } from '@/components/report/delete-sighting-dialog'
+import { sightingHasData } from '@/lib/utils/sighting'
 
 interface SightingData {
   id: string
@@ -18,6 +21,7 @@ interface SightingData {
   observedAt: string | null
   lat: number
   lng: number
+  locationAccuracyM: number | null
   notes: string | null
   media: MediaItem[]
 }
@@ -31,6 +35,7 @@ interface ObservationData {
   notes: string | null
   lat: number | null
   lng: number | null
+  locationAccuracyM: number | null
   status: string
   sightings: SightingData[]
   media: MediaItem[]
@@ -45,6 +50,7 @@ interface SightingForm {
   observedAt: string
   lat: number | null
   lng: number | null
+  locationAccuracyM: number | null
   notes: string
   media: MediaItem[]
 }
@@ -81,6 +87,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
   const [notes, setNotes] = useState(observation.notes ?? '')
   const [lat, setLat] = useState<number | null>(observation.lat ?? null)
   const [lng, setLng] = useState<number | null>(observation.lng ?? null)
+  const [locationAccuracyM, setLocationAccuracyM] = useState<number | null>(observation.locationAccuracyM ?? null)
   const [sightings, setSightings] = useState<SightingForm[]>(
     observation.sightings.map(s => ({
       id: s.id,
@@ -91,10 +98,13 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       observedAt: s.observedAt || '',
       lat: s.lat,
       lng: s.lng,
+      locationAccuracyM: s.locationAccuracyM ?? null,
       notes: s.notes || '',
       media: s.media || [],
     }))
   )
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
+  const pendingDelete = pendingDeleteIndex === null ? undefined : sightings[pendingDeleteIndex]
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [showSaveDialog, setShowSaveDialog] = useState(false)
@@ -106,10 +116,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       clientTempId: crypto.randomUUID(),
       species: '',
       speciesOther: '',
-      count: '1',
+      count: '',
       observedAt: '',
       lat: null,
       lng: null,
+      locationAccuracyM: null,
       notes: '',
       media: [],
     }])
@@ -117,6 +128,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
 
   const removeSighting = (index: number) => {
     setSightings(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const requestRemoveSighting = (index: number) => {
+    if (sightingHasData(sightings[index])) setPendingDeleteIndex(index)
+    else removeSighting(index)
   }
 
   const updateSighting = (index: number, field: keyof SightingForm, value: string | number | null) => {
@@ -131,6 +147,10 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       for (const s of sightings.filter(s => s.species)) {
         if (!s.lat || !s.lng) {
           setError('GPS location is required for each sighting.')
+          return
+        }
+        if (!s.count.trim()) {
+          setError('Count is required for each sighting.')
           return
         }
         if (s.species === 'OTHER' && !s.speciesOther.trim()) {
@@ -161,14 +181,16 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: validSightings.map(s => ({
         id: s.id,
         species: s.species as 'RBL' | 'LTM' | 'DUSKY' | 'OTHER',
         species_other: s.speciesOther || undefined,
-        count: s.count || '1',
+        count: s.count,
         observed_at: s.observedAt || undefined,
         lat: s.lat || 0,
         lng: s.lng || 0,
+        location_accuracy_m: s.locationAccuracyM ?? null,
         notes: s.notes || undefined,
       })),
     })
@@ -233,14 +255,6 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       <div className="bg-white rounded-2xl p-5 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-900">Sightings</h2>
-          <button
-            type="button"
-            onClick={addSighting}
-            className="flex items-center gap-1 text-sm text-green-600 font-medium hover:text-green-700"
-          >
-            <Plus className="w-4 h-4" />
-            Add Sighting
-          </button>
         </div>
 
         {sightings.length === 0 && (
@@ -255,8 +269,9 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
               <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
               <button
                 type="button"
-                onClick={() => removeSighting(index)}
-                className="text-red-400 hover:text-red-600"
+                onClick={() => requestRemoveSighting(index)}
+                aria-label={`Delete sighting ${index + 1}`}
+                className="-m-3.5 p-3.5 text-red-400 hover:text-red-600"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -303,11 +318,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">Time</label>
-                    <input
-                      type="datetime-local"
-                      value={sighting.observedAt}
-                      onChange={(e) => updateSighting(index, 'observedAt', e.target.value)}
+                    <label htmlFor={`time-${index}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
+                    <TimeInput
+                      id={`time-${index}`}
+                      value={wallClockTime(sighting.observedAt)}
+                      onChange={(time) => updateSighting(index, 'observedAt', time ? `${slot.walkDate}T${time}` : '')}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                     />
                   </div>
@@ -318,16 +333,13 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
                   <LocationPicker
                     lat={sighting.lat}
                     lng={sighting.lng}
-                    onLocationChange={(newLat, newLng) => {
+                    accuracy={sighting.locationAccuracyM}
+                    onLocationChange={(newLat, newLng, accuracy) => {
                       updateSighting(index, 'lat', newLat)
                       updateSighting(index, 'lng', newLng)
+                      updateSighting(index, 'locationAccuracyM', accuracy)
                     }}
                   />
-                  {sighting.lat && sighting.lng && (
-                    <p className="text-xs text-gray-400 mt-1">
-                      {sighting.lat.toFixed(5)}, {sighting.lng.toFixed(5)}
-                    </p>
-                  )}
                 </div>
 
                 <div>
@@ -363,6 +375,15 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
             )}
           </div>
         ))}
+
+        <button
+          type="button"
+          onClick={addSighting}
+          className="w-full flex items-center justify-center gap-1 py-2.5 border border-dashed border-green-300 rounded-xl text-sm text-green-600 font-medium hover:bg-green-50 hover:text-green-700"
+        >
+          <Plus className="w-4 h-4" />
+          Add Sighting
+        </button>
       </div>
 
       {/* Notes */}
@@ -385,16 +406,13 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
           <LocationPicker
             lat={lat}
             lng={lng}
-            onLocationChange={(newLat, newLng) => {
+            accuracy={locationAccuracyM}
+            onLocationChange={(newLat, newLng, accuracy) => {
               setLat(newLat)
               setLng(newLng)
+              setLocationAccuracyM(accuracy)
             }}
           />
-          {lat && lng && (
-            <p className="text-xs text-gray-400 mt-1">
-              {lat.toFixed(5)}, {lng.toFixed(5)}
-            </p>
-          )}
         </div>
       )}
 
@@ -435,6 +453,16 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
           {saving ? 'Saving...' : 'Save Changes'}
         </button>
       </div>
+
+      <DeleteSightingDialog
+        index={pendingDeleteIndex}
+        sighting={pendingDelete}
+        onConfirm={(index) => {
+          removeSighting(index)
+          setPendingDeleteIndex(null)
+        }}
+        onCancel={() => setPendingDeleteIndex(null)}
+      />
 
       <ConfirmationDialog
         open={showSaveDialog}

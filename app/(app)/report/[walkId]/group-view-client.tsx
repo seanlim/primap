@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { MapPin, AlertTriangle, ArrowLeft, Pencil } from 'lucide-react'
 import { submitObservation } from '@/lib/actions/observation-actions'
-import { formatDate } from '@/lib/utils/format-date'
+import { formatDate, formatSightingTime } from '@/lib/utils/format-date'
+import { fromStoredCoordinate, formatCoordinatePair } from '@/lib/utils/coordinates'
 import { useToast } from '@/components/ui/toast'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -318,7 +319,7 @@ function ObservationDetails({ observation }: { observation: ObservationData }) {
       {observation.outcome === 'NOT_SIGHTED' && observation.lat && observation.lng && (
         <div className="flex items-center gap-2 text-sm text-gray-500">
           <MapPin className="w-4 h-4" />
-          {observation.lat.toFixed(5)}, {observation.lng.toFixed(5)}
+          {formatCoordinatePair(observation.lat, observation.lng)}
         </div>
       )}
 
@@ -340,11 +341,13 @@ function ObservationDetails({ observation }: { observation: ObservationData }) {
               </div>
               <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
                 <MapPin className="w-3 h-3" />
-                {sighting.lat.toFixed(5)}, {sighting.lng.toFixed(5)}
+                {fromStoredCoordinate(sighting.lat) === null || fromStoredCoordinate(sighting.lng) === null
+                  ? 'Location missing'
+                  : formatCoordinatePair(sighting.lat, sighting.lng)}
               </div>
               {sighting.observedAt && (
                 <p className="text-xs text-gray-400 mt-1">
-                  {new Date(sighting.observedAt).toLocaleString('en-SG', { timeZone: 'UTC' })}
+                  {formatSightingTime(sighting.observedAt)}
                 </p>
               )}
               {sighting.notes && (

@@ -1,21 +1,28 @@
 'use client'
 
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2, Loader2 } from 'lucide-react'
-import { formatDate, toLocalDateString } from '@/lib/utils/format-date'
+import { Plus, Trash2, Loader2, ChevronDown, ChevronRight } from 'lucide-react'
+import { formatDate, formatTime_HH_MM, wallClockTime } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
+import { TimeInput } from '@/components/report/time-input'
+import type { PhotoDetails } from '@/components/report/media-uploader'
 import { ReportMediaBudgetProvider } from '@/components/report/report-media-budget'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { StepIndicator } from '@/components/report/step-indicator'
 import { SlotAttendanceCard, type AttendanceMember } from '@/components/report/slot-attendance-card'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { DeleteSightingDialog } from '@/components/report/delete-sighting-dialog'
+import { sightingHasData, sightingProblem } from '@/lib/utils/sighting'
+import { getSpeciesDisplayName } from '@/lib/constants/species'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
 import { getDraft, putDraft, deleteDraft, clearSyncStateForWalk, getMediaByClientParent, updateMediaResolvedParentId } from '@/lib/offline/db'
 import { processOutbox } from '@/lib/offline/sync-engine'
 import { type SightingForm } from '@/lib/types/observation'
 import { DEFAULT_MAX_MEDIA_PER_REPORT } from '@/lib/constants/settings'
+import { MISSING_COORDINATE, fromStoredCoordinate, formatCoordinatePair } from '@/lib/utils/coordinates'
 
 interface Props {
   slot: {
@@ -37,6 +44,7 @@ interface Props {
     notes: string | null
     lat: number | null
     lng: number | null
+    locationAccuracyM?: number | null
     serverUpdatedAt: string
     sightings: {
       id: string
@@ -46,11 +54,30 @@ interface Props {
       observedAt: string | null
       lat: number
       lng: number
+      locationAccuracyM?: number | null
       notes: string | null
       media: MediaItem[]
     }[]
     media: MediaItem[]
   } | null
+}
+
+type StoredSighting = NonNullable<Props['existingObservation']>['sightings'][number]
+
+function toSightingForm(s: StoredSighting): SightingForm {
+  return {
+    id: s.id,
+    clientTempId: s.id,
+    species: s.species,
+    speciesOther: s.speciesOther || '',
+    count: s.count,
+    observedAt: s.observedAt || '',
+    lat: fromStoredCoordinate(s.lat),
+    lng: fromStoredCoordinate(s.lng),
+    locationAccuracyM: s.locationAccuracyM ?? null,
+    notes: s.notes || '',
+    media: s.media || [],
+  }
 }
 
 const WALK_COMPLETION_OPTIONS = [
@@ -66,32 +93,101 @@ const SPECIES_OPTIONS = [
   { value: 'OTHER', label: 'Other (specify)' },
 ]
 
+const subscribeNothing = () => () => {}
+
+const SAVE_RETRY_BASE_MS = 2_000
+const SAVE_RETRY_MAX_MS = 30_000
+
+// 'retrying': the request never got an answer, so it is tried again. 'failed': the server refused it.
+type SaveStatus =
+  | { kind: 'idle' | 'saving' | 'retrying' | 'failed' }
+  | { kind: 'saved' | 'local'; at: string }
+
+const SAVE_STATUS_COLOR: Record<SaveStatus['kind'], string> = {
+  idle: 'text-gray-500',
+  saving: 'text-gray-500',
+  saved: 'text-green-700',
+  local: 'text-amber-700',
+  retrying: 'text-red-600',
+  failed: 'text-red-600',
+}
+
+function saveStatusText(status: SaveStatus) {
+  switch (status.kind) {
+    case 'saving': return 'Saving…'
+    case 'saved': return `Saved ${status.at}`
+    case 'local': return `Saved locally ${status.at}`
+    case 'retrying': return 'Save failed. Retrying...'
+    case 'failed': return 'Not saved: An error occurred'
+    default: return ''
+  }
+}
+
+function isTextEntry(target: EventTarget) {
+  return target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !['checkbox', 'radio', 'file', 'button', 'submit'].includes(target.type))
+}
+
+function formatCoordinates(lat: number | null, lng: number | null) {
+  return lat !== null && lng !== null ? formatCoordinatePair(lat, lng) : 'not set'
+}
+
+function photoChangeLines(sighting: SightingForm, photo: PhotoDetails) {
+  const oldTime = wallClockTime(sighting.observedAt) || 'not set'
+  const oldLocation = formatCoordinates(sighting.lat, sighting.lng)
+  return [
+    photo.time
+      ? `Time: ${oldTime} → ${photo.time}`
+      : `Time stays ${oldTime} (the photo has no time)`,
+    photo.lat !== null && photo.lng !== null
+      ? `Location: ${oldLocation} → ${formatCoordinates(photo.lat, photo.lng)}`
+      : `Location stays ${oldLocation} (the photo has no location)`,
+  ]
+}
+
+function sightingSummary(sighting: SightingForm) {
+  const location = sighting.locationAccuracyM !== null
+    ? `GPS ±${Math.round(sighting.locationAccuracyM)} m`
+    : sighting.lat !== null && sighting.lng !== null ? 'GPS set' : 'No GPS'
+  return [
+    getSpeciesDisplayName(sighting.species, sighting.speciesOther) ?? 'No species',
+    sighting.count.trim() && `Count ${sighting.count.trim()}`,
+    wallClockTime(sighting.observedAt),
+    location,
+    sighting.media.length > 0 && `${sighting.media.length} photo${sighting.media.length === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(' · ')
+}
+
 export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_MEDIA_PER_REPORT, members = [], canMarkAttendance = false, existingObservation }: Props) {
   const [walkCompletion, setWalkCompletion] = useState(existingObservation?.walkCompletion ?? 'PARTIAL')
   const [completionComment, setCompletionComment] = useState(existingObservation?.completionComment ?? '')
   const [notes, setNotes] = useState(existingObservation?.notes ?? '')
   const [lat, setLat] = useState<number | null>(existingObservation?.lat ?? null)
   const [lng, setLng] = useState<number | null>(existingObservation?.lng ?? null)
+  const [locationAccuracyM, setLocationAccuracyM] = useState<number | null>(existingObservation?.locationAccuracyM ?? null)
   const [observationId, setObservationId] = useState<string | undefined>(existingObservation?.id)
   const [clientDraftId, setClientDraftId] = useState(() => existingObservation?.id || crypto.randomUUID())
   const [sightings, setSightings] = useState<SightingForm[]>(
-    existingObservation?.sightings.map(s => ({
-      id: s.id,
-      clientTempId: s.id,
-      species: s.species,
-      speciesOther: s.speciesOther || '',
-      count: s.count,
-      observedAt: s.observedAt || '',
-      lat: s.lat,
-      lng: s.lng,
-      notes: s.notes || '',
-      media: s.media || [],
-    })) ?? []
+    existingObservation?.sightings.map(toSightingForm) ?? []
   )
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
+  // On touch screens the keyboard leaves little room; the action bar would cover the field being typed in.
+  const [typing, setTyping] = useState(false)
+  const isClient = useSyncExternalStore(subscribeNothing, () => true, () => false)
+  const saveRetryAttemptRef = useRef(0)
+  const mountedRef = useRef(true)
+  const submittingRef = useRef(false)
+  const saveRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [pendingPhoto, setPendingPhoto] = useState<{ index: number; details: PhotoDetails } | null>(null)
+  const pendingPhotoSighting = pendingPhoto ? sightings[pendingPhoto.index] : undefined
+  const [expandedId, setExpandedId] = useState<string | null>(
+    () => sightings.find(s => !s.species || sightingProblem(s))?.clientTempId ?? null
+  )
+  const pendingDelete = pendingDeleteIndex === null ? undefined : sightings[pendingDeleteIndex]
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [savedMessage, setSavedMessage] = useState('')
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' })
   const [showSubmitDialog, setShowSubmitDialog] = useState(false)
   const [activeStep, setActiveStep] = useState('walk-completion')
   const [isOnline, setIsOnline] = useState(true)
@@ -105,6 +201,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const wasOfflineRef = useRef(false)
   const leavingRef = useRef(false)
   const pendingUploadsRef = useRef(new Set<string>())
+  const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const router = useRouter()
 
   const trackUploads = useCallback((count: number, uploaderId: string) => {
@@ -154,8 +251,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }
 
   // Ref that always holds current form state
-  const formStateRef = useRef({ walkCompletion, completionComment, notes, lat, lng, observationId, clientDraftId, sightings })
-  formStateRef.current = { walkCompletion, completionComment, notes, lat, lng, observationId, clientDraftId, sightings }
+  const formStateRef = useRef({ walkCompletion, completionComment, notes, lat, lng, locationAccuracyM, observationId, clientDraftId, sightings })
+  formStateRef.current = { walkCompletion, completionComment, notes, lat, lng, locationAccuracyM, observationId, clientDraftId, sightings }
 
   // --- DIRTY STATE TRACKING (two-tier) ---
   const lastLocalSnapshotRef = useRef<string>('')
@@ -168,8 +265,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       n: state.notes,
       la: state.lat,
       ln: state.lng,
+      a: state.locationAccuracyM,
       s: state.sightings.map(s => ({
-        sp: s.species, so: s.speciesOther, c: s.count, o: s.observedAt, la: s.lat, ln: s.lng, n: s.notes,
+        sp: s.species, so: s.speciesOther, c: s.count, o: s.observedAt, la: s.lat, ln: s.lng, a: s.locationAccuracyM, n: s.notes,
       })),
     })
   }, [])
@@ -197,7 +295,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, [serializeFormState])
 
   // --- LOCAL-FIRST INITIALIZATION ---
+  const loadPushStartedRef = useRef(false)
   useEffect(() => {
+    // Initial state comes from the server's copy, before any local draft is applied.
+    const serverSnapshot = existingObservation ? serializeFormState(formStateRef.current) : null
+
     async function initializeFromLocalFirst() {
       const draft = await getDraft(slot.id)
 
@@ -209,6 +311,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         setNotes(data.notes ?? '')
         setLat(data.lat ?? null)
         setLng(data.lng ?? null)
+        setLocationAccuracyM(data.locationAccuracyM ?? null)
         setObservationId(data.observationId)
         if (data.observationId) setClientDraftId(data.observationId)
         // Merge media from server props (media can't be stored in IndexedDB)
@@ -231,32 +334,23 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           notes: existingObservation.notes ?? undefined,
           lat: existingObservation.lat ?? undefined,
           lng: existingObservation.lng ?? undefined,
-          sightings: existingObservation.sightings.map(s => ({
-            id: s.id,
-            clientTempId: s.id,
-            species: s.species,
-            speciesOther: s.speciesOther || '',
-            count: s.count,
-            observedAt: s.observedAt || '',
-            lat: s.lat,
-            lng: s.lng,
-            notes: s.notes || '',
-            media: s.media || [],
-          })),
+          locationAccuracyM: existingObservation.locationAccuracyM ?? undefined,
+          sightings: existingObservation.sightings.map(toSightingForm),
         }, existingObservation.serverUpdatedAt)
         // State already initialized from props
       }
       // If neither: empty defaults (new observation or offline first visit)
     }
-    initializeFromLocalFirst().then(async () => {
-      // Initialize dirty-state snapshots after form state is loaded
-      // Use requestAnimationFrame to ensure state updates have flushed
-      requestAnimationFrame(() => {
-        updateBothSnapshots()
-      })
+    initializeFromLocalFirst().then(() => requestAnimationFrame(async () => {
+      // Requested after the draft's state updates, so the snapshots see the loaded form.
+      const loadedSnapshot = serializeFormState(formStateRef.current)
+      updateBothSnapshots()
 
-      // If there's a local draft and we're online, push to server
-      // (covers case where tab-close save wrote to IndexedDB but server push didn't complete)
+      // Push only changes the server lacks, e.g. a tab-close save that never reached it.
+      // An unchanged push bumps the server version and conflicts with other devices,
+      // and React's dev double-mount would otherwise send it twice.
+      if (loadedSnapshot === serverSnapshot || loadPushStartedRef.current) return
+      loadPushStartedRef.current = true
       const draft = await getDraft(slot.id)
       if (draft && navigator.onLine) {
         // Check for conflicts before pushing (same logic as syncOnReconnect)
@@ -274,9 +368,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             }
           }
         }
-        pushLocalToServer()
+        pushLocalToServer().catch(err => {
+          console.error('[offline-sync] sync on open failed:', err)
+          setError('Failed to sync: ' + String(err))
+        })
       }
-    })
+    }))
   }, [slot.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- ONLINE/OFFLINE DETECTION + RECONNECT ---
@@ -295,9 +392,10 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     }
   }
 
-  const pushLocalToServer = async (opts?: { ignoreConflictGuard?: boolean }) => {
+  /** Resolves true only when the server accepted the local draft. */
+  const pushLocalToServer = async (opts?: { ignoreConflictGuard?: boolean }): Promise<boolean> => {
     const draft = await getDraft(slot.id)
-    if (!draft) return
+    if (!draft) return false
 
     const draftSightings = (draft.data.sightings ?? []).filter(s => s.species)
     const hasSightings = draftSightings.length > 0
@@ -310,14 +408,16 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: draft.data.notes,
       lat: draft.data.lat,
       lng: draft.data.lng,
+      locationAccuracyM: draft.data.locationAccuracyM,
       sightings: draftSightings.map(s => ({
         id: s.id,
         species: s.species as 'RBL' | 'LTM' | 'DUSKY' | 'OTHER',
         species_other: s.speciesOther || undefined,
-        count: s.count || '1',
+        count: s.count,
         observed_at: s.observedAt || undefined,
-        lat: s.lat || 0,
-        lng: s.lng || 0,
+        lat: s.lat ?? MISSING_COORDINATE,
+        lng: s.lng ?? MISSING_COORDINATE,
+        location_accuracy_m: s.locationAccuracyM ?? null,
         notes: s.notes || undefined,
       })),
       userAgent: navigator.userAgent,
@@ -328,12 +428,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
 
     if (saveResult.error === 'CONFLICT' || saveResult.error === 'You already have a report for this walk.') {
       await surfaceSaveConflict()
-      return
+      return false
     }
 
     if (saveResult.error) {
       setError('Failed to sync: ' + saveResult.error)
-      return
+      return false
     }
 
     updateServerSnapshot()
@@ -409,6 +509,15 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         throw new Error('Some photos are still queued or failed to upload. Let them upload, or remove them before submitting.')
       }
     }
+    return true
+  }
+
+  const markServerSaved = () => {
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = null
+    saveRetryAttemptRef.current = 0
+    setError('')
+    setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
   }
 
   const syncOnReconnectRef = useRef<() => Promise<void>>(async () => {})
@@ -432,6 +541,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         notes: fs.notes || undefined,
         lat: fs.lat ?? undefined,
         lng: fs.lng ?? undefined,
+        locationAccuracyM: fs.locationAccuracyM ?? undefined,
         sightings: filteredSightings,
       }, existingDraft?.serverUpdatedAt ?? null)
 
@@ -465,9 +575,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
 
       // No conflict — push local to server
-      await pushLocalToServer()
-      setSavedMessage('Synced')
-      setTimeout(() => setSavedMessage(''), 3000)
+      if (await pushLocalToServer()) markServerSaved()
+      else setSaveStatus({ kind: 'local', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       console.error('[offline-sync] sync on reconnect failed:', err)
       setError('Failed to sync: ' + String(err))
@@ -497,9 +606,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
       // explicit user override: push without the optimistic-concurrency
       // guard, same semantics the dialog promises
-      await pushLocalToServer({ ignoreConflictGuard: true })
-      setSavedMessage('Local changes synced')
-      setTimeout(() => setSavedMessage(''), 3000)
+      if (await pushLocalToServer({ ignoreConflictGuard: true })) markServerSaved()
+      else setSaveStatus({ kind: 'local', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       setError('Failed to sync: ' + String(err))
     } finally {
@@ -516,18 +624,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         return
       }
       // Overwrite IndexedDB + form state with server data
-      const serverSightings: SightingForm[] = serverData.sightings.map(s => ({
-        id: s.id,
-        clientTempId: s.id,
-        species: s.species as SightingForm['species'],
-        speciesOther: s.speciesOther || '',
-        count: s.count,
-        observedAt: s.observedAt || '',
-        lat: s.lat,
-        lng: s.lng,
-        notes: s.notes || '',
-        media: s.media || [],
-      }))
+      const serverSightings = serverData.sightings.map(s => toSightingForm({ ...s, species: s.species as StoredSighting['species'] }))
       await putDraft(slot.id, {
         observationId: serverData.id,
         clientDraftId: serverData.id,
@@ -537,6 +634,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         notes: serverData.notes ?? undefined,
         lat: serverData.lat ?? undefined,
         lng: serverData.lng ?? undefined,
+        locationAccuracyM: serverData.locationAccuracyM ?? undefined,
         sightings: serverSightings,
       }, serverData.serverUpdatedAt)
 
@@ -545,6 +643,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       setNotes(serverData.notes ?? '')
       setLat(serverData.lat ?? null)
       setLng(serverData.lng ?? null)
+      setLocationAccuracyM(serverData.locationAccuracyM ?? null)
       setObservationId(serverData.id)
       setSightings(serverSightings)
       setObservationMedia(serverData.media)
@@ -552,8 +651,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       // Clean up any queued offline items
       await clearSyncStateForWalk(slot.id)
       setMediaSyncKey(k => k + 1)
-      setSavedMessage('Loaded server version')
-      setTimeout(() => setSavedMessage(''), 3000)
+      setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
 
       // Reset dirty-state snapshots after applying server data
       requestAnimationFrame(() => updateBothSnapshots())
@@ -670,27 +768,58 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- SIGHTING MANAGEMENT ---
+  const onWalkDate = (time: string) => (time ? `${slot.walkDate}T${time}` : '')
+
   const addSighting = () => {
     const now = new Date()
-    const hh = String(now.getHours()).padStart(2, '0')
-    const min = String(now.getMinutes()).padStart(2, '0')
-    const currentTime = `${toLocalDateString(now)}T${hh}:${min}`
+    const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    const lastSighting = sightings.at(-1)
+    const previousTime = lastSighting && wallClockTime(lastSighting.observedAt)
+    const clientTempId = crypto.randomUUID()
+    setJustAddedId(clientTempId)
+    setExpandedId(clientTempId)
 
     setSightings(prev => [...prev, {
-      clientTempId: crypto.randomUUID(),
+      clientTempId,
       species: '',
       speciesOther: '',
-      count: '1',
-      observedAt: currentTime,
+      count: '',
+      observedAt: onWalkDate(previousTime || nowTime),
       lat: null,
       lng: null,
+      locationAccuracyM: null,
       notes: '',
       media: [],
     }])
   }
 
+  useEffect(() => {
+    if (!justAddedId) return
+    const card = document.getElementById(`sighting-${justAddedId}`)
+    card?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    card?.querySelector('select')?.focus({ preventScroll: true })
+    setJustAddedId(null)
+  }, [justAddedId])
+
+  const applyPendingPhoto = () => {
+    if (!pendingPhoto) return
+    const { index, details } = pendingPhoto
+    if (details.time) updateSighting(index, 'observedAt', onWalkDate(details.time))
+    if (details.lat !== null && details.lng !== null) {
+      updateSighting(index, 'lat', details.lat)
+      updateSighting(index, 'lng', details.lng)
+      updateSighting(index, 'locationAccuracyM', null)
+    }
+    setPendingPhoto(null)
+  }
+
   const removeSighting = (index: number) => {
     setSightings(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const requestRemoveSighting = (index: number) => {
+    if (sightingHasData(sightings[index])) setPendingDeleteIndex(index)
+    else removeSighting(index)
   }
 
   const [autoSaveCounter, setAutoSaveCounter] = useState(0)
@@ -722,10 +851,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       id: s.id,
       species: s.species as 'RBL' | 'LTM' | 'DUSKY' | 'OTHER',
       species_other: s.speciesOther || undefined,
-      count: s.count || '1',
+      count: s.count,
       observed_at: s.observedAt || undefined,
-      lat: s.lat || 0,
-      lng: s.lng || 0,
+      lat: s.lat ?? MISSING_COORDINATE,
+      lng: s.lng ?? MISSING_COORDINATE,
+      location_accuracy_m: s.locationAccuracyM ?? null,
       notes: s.notes || undefined,
     }))
   }
@@ -742,6 +872,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: sightings.filter(s => s.species),
     }
   }
@@ -781,74 +912,108 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     }, result.serverUpdatedAt ?? null)
   }
 
+  // Backs off so a struggling server isn't hammered; only a successful save resets it.
+  const scheduleSaveRetry = () => {
+    // The unmount save may fail after the editor is gone; nothing should retry for it.
+    if (!mountedRef.current) return
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    setSaveStatus({ kind: 'retrying' })
+    const delay = Math.min(SAVE_RETRY_MAX_MS, SAVE_RETRY_BASE_MS * 2 ** saveRetryAttemptRef.current)
+    saveRetryAttemptRef.current += 1
+    saveRetryTimerRef.current = setTimeout(() => {
+      saveRetryTimerRef.current = null
+      handleSaveDraftRef.current(true)
+    }, delay)
+  }
+
   const handleSaveDraft = async (silent = false): Promise<void> => {
-    if (syncingRef.current || leavingRef.current) return // Don't save during sync or after intentional departure
+    if (syncingRef.current || leavingRef.current || submittingRef.current) return // Don't save during sync, submit or after intentional departure
     const savingSnapshot = serializeFormState(formStateRef.current)
     setSaving(true)
-    if (!silent) { setError(''); setSavedMessage('') }
+    if (!silent) setError('')
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = null
+    // An automatic save keeps showing the failure until one gets through.
+    setSaveStatus(prev => silent && (prev.kind === 'retrying' || prev.kind === 'failed') ? prev : { kind: 'saving' })
 
-    const validSightings = buildSightingsPayload()
-    const formData = buildDraftData()
+    try {
+      const validSightings = buildSightingsPayload()
+      const formData = buildDraftData()
 
-    // 1. Always write to IndexedDB first (local-first)
-    const existingDraft = await getDraft(slot.id)
-    const cachedServerUpdatedAt = existingDraft?.serverUpdatedAt ?? null
-    await putDraft(slot.id, formData, cachedServerUpdatedAt)
-    updateLocalSnapshot(savingSnapshot)
+      // 1. Always write to IndexedDB first (local-first)
+      const existingDraft = await getDraft(slot.id)
+      const cachedServerUpdatedAt = existingDraft?.serverUpdatedAt ?? null
+      await putDraft(slot.id, formData, cachedServerUpdatedAt)
+      updateLocalSnapshot(savingSnapshot)
+      const savedLocally: SaveStatus = { kind: 'local', at: formatTime_HH_MM(new Date()) }
 
-    // 2. If offline, we're done
-    if (!navigator.onLine) {
-      setSavedMessage('Saved locally')
-      setTimeout(() => setSavedMessage(''), 3000)
+      if (!navigator.onLine) {
+        setSaveStatus(savedLocally)
+        return
+      }
+
+      const result = await saveDraft({
+        walkId: slot.id,
+        observationId,
+        walkCompletion: walkCompletion,
+        completionComment: completionComment || undefined,
+        outcome: formData.outcome,
+        notes: notes || undefined,
+        lat: lat ?? undefined,
+        lng: lng ?? undefined,
+        locationAccuracyM: locationAccuracyM ?? undefined,
+        sightings: validSightings,
+        userAgent: navigator.userAgent,
+        expectedUpdatedAt: cachedServerUpdatedAt ?? undefined,
+      })
+
+      if (result.error === 'CONFLICT' || result.error === 'You already have a report for this walk.') {
+        // server moved on or a teammate created the shared report: surface the
+        // keep-local/use-server dialog instead of a bare dead-end error
+        await surfaceSaveConflict()
+        setSaveStatus(savedLocally)
+      } else if (result.error) {
+        setSaveStatus({ kind: 'failed' })
+        setError(result.error)
+      } else {
+        await applySaveResult(formData, result)
+        updateServerSnapshot(savingSnapshot)
+        markServerSaved()
+      }
+    } catch (err) {
+      console.error('[save] draft save failed:', err)
+      scheduleSaveRetry()
+    } finally {
       setSaving(false)
-      return
     }
-
-    // 3. Online: push to server
-    const result = await saveDraft({
-      walkId: slot.id,
-      observationId,
-      walkCompletion: walkCompletion,
-      completionComment: completionComment || undefined,
-      outcome: formData.outcome,
-      notes: notes || undefined,
-      lat: lat ?? undefined,
-      lng: lng ?? undefined,
-      sightings: validSightings,
-      userAgent: navigator.userAgent,
-      expectedUpdatedAt: cachedServerUpdatedAt ?? undefined,
-    })
-
-    if (result.error === 'CONFLICT' || result.error === 'You already have a report for this walk.') {
-      // server moved on or a teammate created the shared report: surface the
-      // keep-local/use-server dialog instead of a bare dead-end error
-      await surfaceSaveConflict()
-      if (silent) setSavedMessage('Saved locally')
-    } else if (result.error) {
-      if (!silent) setError(result.error)
-      else setSavedMessage('Saved locally')
-    } else {
-      await applySaveResult(formData, result)
-      updateServerSnapshot(savingSnapshot)
-
-      setSavedMessage('Synced')
-      setTimeout(() => setSavedMessage(''), 2000)
-    }
-    setSaving(false)
   }
   handleSaveDraftRef.current = handleSaveDraft
+
+  const saveDraftOnDevice = async () => {
+    const snapshot = serializeFormState(formStateRef.current)
+    const existingDraft = await getDraft(slot.id)
+    await putDraft(slot.id, buildDraftData(), existingDraft?.serverUpdatedAt ?? null)
+    updateLocalSnapshot(snapshot)
+  }
 
   // Auto-save
   const autoSaveRef = useRef(0)
   useEffect(() => {
     if (autoSaveCounter > 0 && autoSaveCounter !== autoSaveRef.current) {
       autoSaveRef.current = autoSaveCounter
-      handleSaveDraft(true).then(() => setAutoSavingIndexes(new Set()))
+      // While a retry is waiting, the edit stays on the device; the retry sends it.
+      const save = saveRetryTimerRef.current ? saveDraftOnDevice : () => handleSaveDraft(true)
+      save().then(() => setAutoSavingIndexes(new Set()))
     }
   }, [autoSaveCounter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    return () => { if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current) }
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current)
+      if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    }
   }, [])
 
   // --- SUBMIT ---
@@ -856,7 +1021,21 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setShowSubmitDialog(true)
   }
 
+  // Submit saves the draft itself; an autosave or retry in between would race it with the same version.
   const confirmSubmit = async () => {
+    if (submittingRef.current) return
+    submittingRef.current = true
+    if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current)
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = null
+    try {
+      await submitReport()
+    } finally {
+      submittingRef.current = false
+    }
+  }
+
+  const submitReport = async () => {
     if (submitting) return // guard against double-submit
     setSaving(true)
     setSubmitting(true)
@@ -866,10 +1045,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const hasSightingsNow = validSightings.length > 0
     const outcome = hasSightingsNow ? 'SIGHTED' : 'NOT_SIGHTED'
 
-    // Client-side validation for OTHER species
-    const otherWithoutName = sightings.find(s => s.species === 'OTHER' && !s.speciesOther.trim())
-    if (otherWithoutName) {
-      setError('Species name is required when "Other" is selected.')
+    const blockedIndex = sightings.findIndex(s => sightingProblem(s) !== null)
+    if (blockedIndex >= 0) {
+      const blocked = sightings[blockedIndex]
+      setError(`Sighting #${blockedIndex + 1} (${getSpeciesDisplayName(blocked.species, blocked.speciesOther)}) needs ${sightingProblem(blocked)}.`)
+      setExpandedId(blocked.clientTempId)
+      document.getElementById(`sighting-${blocked.clientTempId}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       setShowSubmitDialog(false)
       setSaving(false)
       setSubmitting(false)
@@ -916,6 +1097,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: validSightings,
       userAgent: navigator.userAgent,
       expectedUpdatedAt: draftForSubmit?.serverUpdatedAt ?? undefined,
@@ -975,7 +1157,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       { key: 'observation', clientParentId: clientDraftId, count: observationMedia.length },
       ...sightings.map(s => ({ key: s.clientTempId, clientParentId: s.clientTempId, count: s.media.length })),
     ]}>
-    <div className="space-y-6">
+    <div
+      className="space-y-6 pb-16"
+      onFocusCapture={(e) => setTyping(isTextEntry(e.target) && Boolean(window.matchMedia?.('(pointer: coarse)').matches))}
+      onBlurCapture={() => setTyping(false)}
+    >
       <Breadcrumb
         items={[
           { label: 'Reports', href: '/report' },
@@ -1059,14 +1245,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       <div id="step-sightings" className="bg-white rounded-2xl p-5 shadow-sm space-y-4 scroll-mt-20">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-900">2. Sightings</h2>
-          <button
-            type="button"
-            onClick={addSighting}
-            className="flex items-center gap-1 text-sm text-green-600 font-medium hover:text-green-700"
-          >
-            <Plus className="w-4 h-4" />
-            Add Sighting
-          </button>
         </div>
 
         {sightings.length === 0 && (
@@ -1075,134 +1253,177 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           </p>
         )}
 
-        {sightings.map((sighting, index) => (
-          <div key={sighting.clientTempId} className="border border-gray-200 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
-              <button
-                type="button"
-                onClick={() => removeSighting(index)}
-                className="text-red-400 hover:text-red-600"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Species *</label>
-              <select
-                value={sighting.species}
-                onChange={(e) => updateSighting(index, 'species', e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
-              >
-                <option value="">Select species...</option>
-                {SPECIES_OPTIONS.map(s => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
-            </div>
-
-            {sighting.species === 'OTHER' && (
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Species Name *</label>
-                <input
-                  type="text"
-                  value={sighting.speciesOther}
-                  onChange={(e) => updateSighting(index, 'speciesOther', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                  placeholder="Enter species name..."
-                />
+        {sightings.map((sighting, index) => {
+          const expanded = expandedId === sighting.clientTempId
+          const incomplete = !sighting.species || sightingProblem(sighting) !== null
+          const summary = sightingSummary(sighting)
+          return (
+            <div key={sighting.clientTempId} id={`sighting-${sighting.clientTempId}`} className="border border-gray-200 rounded-xl p-4 scroll-mt-20">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(expanded ? null : sighting.clientTempId)}
+                  aria-expanded={expanded}
+                  aria-label={`Sighting ${index + 1}: ${summary}`}
+                  className="flex-1 min-w-0 flex items-start gap-2 text-left"
+                >
+                  {expanded
+                    ? <ChevronDown className="w-4 h-4 mt-0.5 shrink-0 text-gray-500" />
+                    : <ChevronRight className="w-4 h-4 mt-0.5 shrink-0 text-gray-500" />}
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                      Sighting #{index + 1}
+                      {!expanded && incomplete && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                          <span className="w-2 h-2 rounded-full bg-amber-500" />
+                          Incomplete
+                        </span>
+                      )}
+                    </span>
+                    {!expanded && <span className="block text-xs text-gray-500 mt-1">{summary}</span>}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => requestRemoveSighting(index)}
+                  aria-label={`Delete sighting ${index + 1}`}
+                  className="-m-3.5 p-3.5 text-red-400 hover:text-red-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
-            )}
 
-            {sighting.species && autoSavingIndexes.has(index) && (
-              <div className="flex items-center justify-center py-4">
-                <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
-              </div>
-            )}
+              <div hidden={!expanded} className="mt-3 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Species *</label>
+                  <select
+                    value={sighting.species}
+                    onChange={(e) => updateSighting(index, 'species', e.target.value)}
+                    className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
+                  >
+                    <option value="">Select species...</option>
+                    {SPECIES_OPTIONS.map(s => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
 
-            {sighting.species && !autoSavingIndexes.has(index) && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
+                {sighting.species === 'OTHER' && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">Count *</label>
+                    <label className="block text-xs font-medium text-gray-500 mb-1">Species Name *</label>
                     <input
                       type="text"
-                      value={sighting.count}
-                      onChange={(e) => updateSighting(index, 'count', e.target.value)}
+                      value={sighting.speciesOther}
+                      onChange={(e) => updateSighting(index, 'speciesOther', e.target.value)}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                      placeholder="e.g. 3, 5-8, Unknown"
+                      placeholder="Enter species name..."
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">Time</label>
-                    <input
-                      type="datetime-local"
-                      value={sighting.observedAt}
-                      onChange={(e) => updateSighting(index, 'observedAt', e.target.value)}
-                      className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                    />
+                )}
+
+                {sighting.species && autoSavingIndexes.has(index) && (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
                   </div>
-                </div>
+                )}
 
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">GPS Location *</label>
-                  <LocationPicker
-                    lat={sighting.lat}
-                    lng={sighting.lng}
-                    onLocationChange={(newLat, newLng) => {
-                      updateSighting(index, 'lat', newLat)
-                      updateSighting(index, 'lng', newLng)
-                    }}
-                  />
-                  {sighting.lat && sighting.lng && (
-                    <p className="text-xs text-gray-400 mt-1">
-                      {sighting.lat.toFixed(5)}, {sighting.lng.toFixed(5)}
-                    </p>
-                  )}
-                </div>
+                {sighting.species && !autoSavingIndexes.has(index) && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 mb-1">Count *</label>
+                        <input
+                          type="text"
+                          value={sighting.count}
+                          onChange={(e) => updateSighting(index, 'count', e.target.value)}
+                          className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                          placeholder="e.g. 3, 5-8, Unknown"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`time-${sighting.clientTempId}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
+                        <TimeInput
+                          id={`time-${sighting.clientTempId}`}
+                          value={wallClockTime(sighting.observedAt)}
+                          onChange={(time) => {
+                            updateSighting(index, 'observedAt', onWalkDate(time))
+                          }}
+                          className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Notes</label>
-                  <textarea
-                    value={sighting.notes}
-                    onChange={(e) => updateSighting(index, 'notes', e.target.value)}
-                    rows={2}
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-green-500"
-                    placeholder="Describe behaviors and counts by age group (e.g. 2 adults, 1 juvenile, 1 infant)..."
-                  />
-                </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-500 mb-1">GPS Location *</label>
+                      <LocationPicker
+                        lat={sighting.lat}
+                        lng={sighting.lng}
+                        accuracy={sighting.locationAccuracyM}
+                        active={expanded}
+                        onLocationChange={(newLat, newLng, accuracy) => {
+                          updateSighting(index, 'lat', newLat)
+                          updateSighting(index, 'lng', newLng)
+                          updateSighting(index, 'locationAccuracyM', accuracy)
+                        }}
+                      />
+                      {(sighting.lat == null || sighting.lng == null) && (
+                        <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-2">
+                          Location missing. Use current location or enter coordinates before submitting.
+                        </p>
+                      )}
+                    </div>
 
-                {/* Media for this sighting */}
-                <div>
-                  <MediaUploader
-                    label="Photos"
-                    parentType="sighting"
-                    parentId={sighting.id ?? null}
-                    clientParentId={sighting.clientTempId}
-                    existingMedia={sighting.media}
-                    onUploadingChange={trackUploads}
-                    onMediaChange={media => setSightings(prev => prev.map(s => s.clientTempId === sighting.clientTempId && s.media !== media ? { ...s, media } : s))}
-                    maxFiles={maxMediaPerReport}
-                    onExifGps={(exifLat, exifLng) => {
-                      if (!sighting.lat && !sighting.lng) {
-                        updateSighting(index, 'lat', exifLat)
-                        updateSighting(index, 'lng', exifLng)
-                      }
-                    }}
-                    onExifDatetime={(datetime) => {
-                      if (!sighting.observedAt) {
-                        updateSighting(index, 'observedAt', datetime)
-                      }
-                    }}
-                    offline={!isOnline}
-                    syncKey={mediaSyncKey}
-                  />
+                    <div>
+                      <label className="block text-xs font-medium text-gray-500 mb-1">Notes</label>
+                      <textarea
+                        value={sighting.notes}
+                        onChange={(e) => updateSighting(index, 'notes', e.target.value)}
+                        rows={2}
+                        className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-green-500"
+                        placeholder="Describe behaviors and counts by age group (e.g. 2 adults, 1 juvenile, 1 infant)..."
+                      />
+                    </div>
+
+                    {/* Media for this sighting */}
+                    <div>
+                      <MediaUploader
+                        label="Photos"
+                        parentType="sighting"
+                        parentId={sighting.id ?? null}
+                        clientParentId={sighting.clientTempId}
+                        existingMedia={sighting.media}
+                        onUploadingChange={trackUploads}
+                        onMediaChange={media => setSightings(prev => prev.map(s => s.clientTempId === sighting.clientTempId && s.media !== media ? { ...s, media } : s))}
+                        maxFiles={maxMediaPerReport}
+                        onUsePhotoDetails={(details) => setPendingPhoto({ index, details })}
+                        offline={!isOnline}
+                        syncKey={mediaSyncKey}
+                      />
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(null)}
+                    className="px-3 py-1.5 text-sm font-medium text-green-600 hover:text-green-700"
+                  >
+                    Done
+                  </button>
                 </div>
-              </>
-            )}
-          </div>
-        ))}
+              </div>
+            </div>
+          )
+        })}
+
+        <button
+          type="button"
+          onClick={addSighting}
+          className="w-full flex items-center justify-center gap-1 py-2.5 border border-dashed border-green-300 rounded-xl text-sm text-green-600 font-medium hover:bg-green-50 hover:text-green-700"
+        >
+          <Plus className="w-4 h-4" />
+          Add Sighting
+        </button>
       </div>
 
       {/* Step 3: Additional Notes */}
@@ -1225,17 +1446,14 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           <LocationPicker
             lat={lat}
             lng={lng}
-            onLocationChange={(newLat, newLng) => {
+            accuracy={locationAccuracyM}
+            onLocationChange={(newLat, newLng, accuracy) => {
               setLat(newLat)
               setLng(newLng)
+              setLocationAccuracyM(accuracy)
               triggerDebouncedSave()
             }}
           />
-          {lat && lng && (
-            <p className="text-xs text-gray-400 mt-1">
-              {lat.toFixed(5)}, {lng.toFixed(5)}
-            </p>
-          )}
         </div>
       )}
 
@@ -1252,25 +1470,10 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             onUploadingChange={trackUploads}
             onMediaChange={setObservationMedia}
             maxFiles={maxMediaPerReport}
-            onExifGps={(exifLat, exifLng) => {
-              if (!lat && !lng) {
-                setLat(exifLat)
-                setLng(exifLng)
-                triggerDebouncedSave()
-              }
-            }}
             offline={!isOnline}
             syncKey={mediaSyncKey}
           />
         </div>
-      )}
-
-      {error && (
-        <p className="text-sm text-red-500 bg-red-50 p-3 rounded-lg">{error}</p>
-      )}
-
-      {savedMessage && (
-        <p className="text-sm text-green-600 bg-green-50 p-3 rounded-lg">{savedMessage}</p>
       )}
 
       {!isOnline && (
@@ -1287,23 +1490,73 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         disabled={!isOnline}
       />
 
-      {/* Actions */}
-      <div className="flex gap-3">
-        <button
-          onClick={() => handleSaveDraft()}
-          disabled={saving}
-          className="flex-1 py-3 px-4 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium transition-colors disabled:opacity-50"
+      {error && (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p className="font-semibold">{saveStatus.kind === 'failed' ? 'Your changes were not saved' : 'An error occurred'}</p>
+          <p className="mt-1 break-words">{error}</p>
+        </div>
+      )}
+
+      {/* Portalled: a transformed ancestor (page fade-in) would pin a fixed bar to the page instead of the screen. */}
+      {isClient && !typing && createPortal(
+        <div
+          role="toolbar"
+          aria-label="Report actions"
+          className="fixed left-0 right-0 bottom-[var(--bottom-nav-h)] md:left-64 md:bottom-0 z-40 bg-white/95 backdrop-blur-sm border-t border-gray-200"
         >
-          {saving && !submitting ? 'Saving...' : 'Save Draft'}
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={!isOnline || saving || !walkCompletion}
-          className="flex-1 bg-green-600 text-white py-3 px-4 rounded-xl hover:bg-green-700 disabled:opacity-50 font-medium transition-colors"
-        >
-          {submitting ? 'Submitting...' : 'Submit Report'}
-        </button>
-      </div>
+          <div className="max-w-lg md:max-w-6xl mx-auto px-4 py-2 flex items-center gap-2">
+            <div aria-live="polite" className="flex-1 min-w-0 text-xs">
+              {error && saveStatus.kind !== 'failed' ? (
+                <p className="text-red-600">An error occurred. See details below.</p>
+              ) : (
+                <p className={SAVE_STATUS_COLOR[saveStatus.kind]}>{saveStatusText(saveStatus)}</p>
+              )}
+            </div>
+            <button
+              onClick={() => handleSaveDraft()}
+              disabled={saving}
+              className="shrink-0 py-2 px-3 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors disabled:opacity-50"
+            >
+              Save Now
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={!isOnline || saving || !walkCompletion}
+              className="shrink-0 bg-green-600 text-white py-2 px-3 rounded-xl hover:bg-green-700 disabled:opacity-50 text-sm font-medium transition-colors"
+            >
+              {submitting ? 'Submitting...' : 'Submit Report'}
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      <DeleteSightingDialog
+        index={pendingDeleteIndex}
+        sighting={pendingDelete}
+        onConfirm={(index) => {
+          removeSighting(index)
+          setPendingDeleteIndex(null)
+        }}
+        onCancel={() => setPendingDeleteIndex(null)}
+      />
+
+      <ConfirmationDialog
+        open={pendingPhotoSighting !== undefined}
+        title="Use photo details?"
+        message={pendingPhoto && pendingPhotoSighting ? (
+          <>
+            <span className="block">Sighting #{pendingPhoto.index + 1} ({getSpeciesDisplayName(pendingPhotoSighting.species, pendingPhotoSighting.speciesOther) ?? 'no species'}) will change:</span>
+            {photoChangeLines(pendingPhotoSighting, pendingPhoto.details).map(line => (
+              <span key={line} className="block mt-1 font-medium text-gray-700">{line}</span>
+            ))}
+          </>
+        ) : ''}
+        confirmLabel="Confirm change"
+        cancelLabel="Discard change"
+        onConfirm={applyPendingPhoto}
+        onCancel={() => setPendingPhoto(null)}
+      />
 
       <ConfirmationDialog
         open={showSubmitDialog}

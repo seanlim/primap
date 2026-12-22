@@ -81,6 +81,7 @@ export default async function EditReportPage({
         notes: existingObs.notes,
         lat: existingObs.lat,
         lng: existingObs.lng,
+        locationAccuracyM: existingObs.location_accuracy_m,
         serverUpdatedAt: existingObs.updated_at,
         sightings: existingObs.sightings.map(s => ({
           id: s.id,
@@ -90,6 +91,7 @@ export default async function EditReportPage({
           observedAt: s.observed_at?.slice(0, 16) ?? null,
           lat: s.lat,
           lng: s.lng,
+          locationAccuracyM: s.location_accuracy_m,
           notes: s.notes,
           media: s.media,
         })),

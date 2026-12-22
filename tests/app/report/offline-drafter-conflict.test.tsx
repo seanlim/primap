@@ -111,6 +111,6 @@ it('use-server adopts the shared report and clears the stranded local sync state
 
   fireEvent.click(await screen.findByText('Use server version'))
 
-  expect(await screen.findByText('Loaded server version')).toBeInTheDocument()
+  expect(await screen.findByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument()
   expect(clearSyncStateForWalk).toHaveBeenCalledWith('walk-1')
 })

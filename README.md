@@ -114,7 +114,7 @@ This starts the local Supabase stack in Docker, applies all migrations in `supab
 
 | Command | Effect on the remote project |
 |---|---|
-| `npx supabase db push --include-seed` | Applies pending migrations, then runs the seed against existing data. |
+| `npx supabase db push --remote --include-seed` | Applies pending migrations, then runs the seed against existing data. |
 | `npx supabase db reset --remote` | **Erases the remote database**, then reapplies every migration and the seed. |
 
 Never run either command against production.
@@ -150,24 +150,26 @@ npx supabase link --project-ref <production-project-ref>
 
 The project ref is the subdomain in the Supabase dashboard URL (`https://supabase.com/dashboard/project/<project-ref>`). Linking prompts for the database password. Do not commit credentials.
 
+The CLI (v3) targets the local database by default. Every command below passes `--remote` to target the linked project instead.
+
 #### Before deploying
 
 Confirm the local migration history and see what is still pending on production:
 
 ```bash
-npx supabase migration list
+npx supabase migration list --remote
 ```
 
 `Local` shows committed migrations; `Remote` shows migrations already applied. Review the pending SQL, then do a dry run:
 
 ```bash
-npx supabase db push --dry-run
+npx supabase db push --remote --dry-run
 ```
 
 #### Deploy
 
 ```bash
-npx supabase db push
+npx supabase db push --remote
 ```
 
 `db push` applies every migration whose timestamp is newer than the last applied remote migration. It runs in timestamp order and stops on the first failure.
@@ -175,13 +177,13 @@ npx supabase db push
 If a migration was committed out of order (for example a hotfix with an earlier timestamp landed after production was already ahead), use `--include-all` only after reviewing exactly which migrations will run:
 
 ```bash
-npx supabase db push --include-all --dry-run
+npx supabase db push --remote --include-all --dry-run
 ```
 
 #### After deploying
 
 ```bash
-npx supabase migration list
+npx supabase migration list --remote
 ```
 
 The `Local` and `Remote` columns should match. Then smoke-test the affected flow against production and watch the app logs.

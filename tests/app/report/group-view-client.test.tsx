@@ -267,3 +267,22 @@ describe('GroupViewClient – admin edit buttons', () => {
     })
   })
 })
+
+// Drafts store a missing sighting location as 0,0 because lat/lng are NOT NULL.
+it('shows a draft sighting without a location as missing, not as 0,0', () => {
+  const draft = makeObservation({ status: 'DRAFT' })
+  draft.sightings[0] = { ...draft.sightings[0], lat: 0, lng: 0 }
+  render(
+    <GroupViewClient
+      slot={defaultSlot}
+      observation={draft}
+      members={defaultMembers}
+      incidents={[]}
+      currentUserId="user-1"
+      backHref="/report"
+      backLabel="Back to Reports"
+    />
+  )
+  expect(screen.getByText('Location missing')).toBeInTheDocument()
+  expect(screen.queryByText(/0\.00000/)).not.toBeInTheDocument()
+})

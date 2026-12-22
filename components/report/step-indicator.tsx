@@ -17,7 +17,7 @@ export function StepIndicator({ steps, activeStepId, onStepClick }: StepIndicato
   const activeIndex = steps.findIndex(s => s.id === activeStepId)
 
   return (
-    <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 py-3 px-2 -mx-4 sm:-mx-0 mb-2">
+    <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 py-1.5 px-2 -mx-4 sm:-mx-0 mb-2">
       <div className="flex items-center justify-between max-w-md mx-auto">
         {steps.map((step, index) => {
           const isActive = step.id === activeStepId
@@ -28,18 +28,19 @@ export function StepIndicator({ steps, activeStepId, onStepClick }: StepIndicato
               <button
                 type="button"
                 onClick={() => onStepClick(step.id)}
-                className="flex flex-col items-center gap-1 group"
+                aria-label={`Go to step ${index + 1}: ${step.label}`}
+                className="flex flex-col items-center gap-1 group p-3 -m-3"
               >
                 <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold transition-colors ${
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold transition-colors ${
                     isActive
-                      ? 'bg-green-600 text-white ring-4 ring-green-100'
+                      ? 'bg-green-600 text-white ring-2 ring-green-200'
                       : isCompleted
                         ? 'bg-green-600 text-white'
                         : 'bg-gray-200 text-gray-500 group-hover:bg-gray-300'
                   }`}
                 >
-                  {isCompleted ? <Check className="w-3.5 h-3.5" /> : index + 1}
+                  {isCompleted ? <Check className="w-3 h-3" /> : index + 1}
                 </div>
                 <span
                   className={`hidden md:block text-[10px] leading-tight text-center max-w-[60px] ${

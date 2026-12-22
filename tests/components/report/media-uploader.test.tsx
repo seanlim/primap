@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
-import { beforeEach, afterEach, it, expect, vi } from 'vitest'
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { MediaUploader } from '@/components/report/media-uploader'
 import { saveMediaToQueue, addToOutbox, getMediaByClientParent } from '@/lib/offline/db'
 import { uploadMedia } from '@/lib/utils/upload-media'
@@ -39,7 +39,6 @@ it.each([
   [false, 'video/webm'], [true, 'video/webm'],
   [false, 'video/mp4'], [true, 'video/mp4'],
   [false, 'video/quicktime'], [true, 'video/quicktime'],
-  [false, 'image/heic'], [true, 'image/heic'],
 ] as const)('rejects unsupported files without uploading or queuing (offline=%s, type=%s)', async (offline, type) => {
   fireEvent.change(picker(offline), { target: { files: [new File(['data'], 'test', { type })] } })
   await screen.findByText(/unsupported.*format/i)
@@ -137,4 +136,97 @@ it('shows a failed queued photo with its reason instead of "Queued"', async () =
   await screen.findByText('Failed')
   expect(screen.queryByText('Queued')).not.toBeInTheDocument()
   expect(screen.getByText(/couldn't upload: Maximum of 10 media files allowed per report/i)).toBeInTheDocument()
+})
+
+// User decision: photo metadata must not change the form unless the volunteer asks.
+describe('using a photo time and location', () => {
+  function sightingPicker(onUsePhotoDetails = vi.fn()) {
+    const { container } = render(
+      <MediaUploader parentType="sighting" parentId="parent-1" existingMedia={[]} label="Photos" onUsePhotoDetails={onUsePhotoDetails} />
+    )
+    return { input: container.querySelector('input[type=file]')!, onUsePhotoDetails }
+  }
+
+  async function pickPhotos(input: Element, photos: Array<{ name: string; datetime: string | null; lat: number | null; lng: number | null }>) {
+    const { extractExifData } = await import('@/lib/utils/exif')
+    for (const photo of photos) {
+      vi.mocked(extractExifData).mockResolvedValueOnce({ datetime: photo.datetime, lat: photo.lat, lng: photo.lng })
+    }
+    photos.forEach((photo, i) => mockUploadMedia.mockResolvedValueOnce({ ok: true, media: uploadedRow({ id: `m-${i}`, file_name: photo.name }) }))
+    fireEvent.change(input, { target: { files: photos.map(p => new File(['data'], p.name, { type: 'image/jpeg' })) } })
+  }
+
+  it('lists each picked photo that has a time or location, without changing anything', async () => {
+    const { input, onUsePhotoDetails } = sightingPicker()
+    await pickPhotos(input, [
+      { name: 'first.jpg', datetime: new Date(2026, 11, 22, 7, 42).toISOString(), lat: 1.376451, lng: 103.784521 },
+      { name: 'plain.jpg', datetime: null, lat: null, lng: null },
+      { name: 'second.jpg', datetime: new Date(2026, 11, 22, 7, 51).toISOString(), lat: null, lng: null },
+    ])
+    expect(await screen.findByText('07:42 · 1.37645, 103.78452')).toBeInTheDocument()
+    expect(screen.getByText('07:51 · no location')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Use time and location from/ })).toHaveLength(2)
+    expect(onUsePhotoDetails).not.toHaveBeenCalled()
+  })
+
+  it('applies the photo the volunteer picks', async () => {
+    const { input, onUsePhotoDetails } = sightingPicker()
+    await pickPhotos(input, [
+      { name: 'first.jpg', datetime: new Date(2026, 11, 22, 7, 42).toISOString(), lat: 1.37645, lng: 103.78452 },
+      { name: 'second.jpg', datetime: new Date(2026, 11, 22, 7, 51).toISOString(), lat: 1.377, lng: 103.785 },
+    ])
+    fireEvent.click(await screen.findByRole('button', { name: 'Use time and location from second.jpg' }))
+    expect(onUsePhotoDetails).toHaveBeenCalledWith({ time: '07:51', lat: 1.377, lng: 103.785 })
+  })
+
+  it('drops a photo from the list when it is removed', async () => {
+    const { input } = sightingPicker()
+    await pickPhotos(input, [{ name: 'first.jpg', datetime: new Date(2026, 11, 22, 7, 42).toISOString(), lat: null, lng: null }])
+    await screen.findByText('07:42 · no location')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove first.jpg' }))
+    await waitFor(() => expect(screen.queryByText('07:42 · no location')).not.toBeInTheDocument())
+  })
+})
+
+// Photos could only be added through the file picker; a file dragged onto the page was ignored.
+describe('dropping photos', () => {
+  beforeEach(() => { vi.mocked(getMediaByClientParent).mockResolvedValue([]) })
+  const zone = () => screen.getByRole('group', { name: 'Photos drop zone' })
+  const drop = (files: File[]) => fireEvent.drop(zone(), { dataTransfer: { files, types: ['Files'] } })
+
+  it('uploads a dropped photo the same way as a picked one', async () => {
+    mockUploadMedia.mockResolvedValue({ ok: true, media: uploadedRow() })
+    picker()
+    const file = new File(['data'], 'langur.jpg', { type: 'image/jpeg' })
+    drop([file])
+    await screen.findByText('1/10')
+    expect(mockUploadMedia).toHaveBeenCalledWith(expect.objectContaining({ file, parentType: 'observation', parentId: 'parent-1' }))
+  })
+
+  it('invites the drop while a file is dragged over', () => {
+    picker()
+    const accepted = !fireEvent.dragOver(zone(), { dataTransfer: { types: ['Files'] } })
+    expect(accepted).toBe(true)
+    expect(zone()).toHaveTextContent('Drop photos here')
+    fireEvent.dragLeave(zone())
+    expect(zone()).not.toHaveTextContent('Drop photos here')
+  })
+
+  // A drop that missed the zone made the browser open the image and leave the unsaved form.
+  it('ignores a file dropped outside the zone', () => {
+    picker()
+    expect(fireEvent.dragOver(document.body, { dataTransfer: { types: ['Files'] } })).toBe(false)
+    expect(fireEvent.drop(document.body, { dataTransfer: { files: [], types: ['Files'] } })).toBe(false)
+  })
+
+  // Photos from an iPhone or the macOS Photos app are often HEIC.
+  it.each([
+    new File(['data'], 'IMG_0001.HEIC', { type: 'image/heic' }),
+    new File(['data'], 'IMG_0002.heic', { type: '' }),
+  ])('explains that HEIC needs exporting as JPEG ($name)', async file => {
+    picker()
+    drop([file])
+    expect(await screen.findByText("HEIC photos aren't supported yet. Export them as JPEG, then add them again.")).toBeInTheDocument()
+    expect(mockUploadMedia).not.toHaveBeenCalled()
+  })
 })

@@ -46,6 +46,34 @@ export function formatTime_HH_MM(timestamp: string | Date): string {
   return d.toLocaleTimeString(LOCALE, {
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    // hour12: false lets some engines print midnight as 24:05; this time can become a sighting time.
+    hourCycle: 'h23',
   });
+}
+
+/** The `HH:MM` of a `YYYY-MM-DDTHH:mm` wall-clock value; empty when there is no time. */
+export function wallClockTime(dateTime: string): string {
+  return dateTime.slice(11, 16)
+}
+
+/** Reads `0930`, `930`, `9:30` or `09:30` as `HH:MM` on a 24-hour clock; null if not a valid time. */
+export function parseTime24(text: string): string | null {
+  const match = /^(\d{1,2}):?(\d{2})$/.exec(text.trim())
+  if (!match) return null
+  const hours = Number(match[1])
+  if (hours > 23 || Number(match[2]) > 59) return null
+  return `${String(hours).padStart(2, '0')}:${match[2]}`
+}
+
+/** Sighting times are stored as wall-clock time in UTC, so they are printed in UTC. */
+export function formatSightingTime(observedAt: string): string {
+  return new Date(observedAt).toLocaleString(LOCALE, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  })
 }

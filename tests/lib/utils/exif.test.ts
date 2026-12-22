@@ -36,13 +36,13 @@ describe('extractExifData', () => {
 
   it('extracts GPS and DateTimeOriginal from image with valid EXIF', async () => {
     mockGps.mockResolvedValue({ latitude: 1.3521, longitude: 103.8198 })
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-06-15T10:30:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 5, 15, 10, 30) })
 
     const result = await extractExifData(makeImageFile())
 
     expect(result.lat).toBe(1.3521)
     expect(result.lng).toBe(103.8198)
-    expect(result.datetime).toBe('2025-06-15T10:30')
+    expect(result.datetime).toBe(new Date(2025, 5, 15, 10, 30).toISOString())
   })
 
   it('extracts GPS when date is unavailable', async () => {
@@ -58,13 +58,13 @@ describe('extractExifData', () => {
 
   it('extracts date when GPS is unavailable', async () => {
     mockGps.mockResolvedValue(null as never)
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-06-15T10:30:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 5, 15, 10, 30) })
 
     const result = await extractExifData(makeImageFile())
 
     expect(result.lat).toBeNull()
     expect(result.lng).toBeNull()
-    expect(result.datetime).toBe('2025-06-15T10:30')
+    expect(result.datetime).toBe(new Date(2025, 5, 15, 10, 30).toISOString())
   })
 
   it('returns all nulls when neither GPS nor date is available', async () => {
@@ -89,13 +89,13 @@ describe('extractExifData', () => {
 
   it('continues to date extraction when GPS extraction throws', async () => {
     mockGps.mockRejectedValue(new Error('GPS parse error'))
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-01-01T08:00:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 0, 1, 8, 0) })
 
     const result = await extractExifData(makeImageFile())
 
     expect(result.lat).toBeNull()
     expect(result.lng).toBeNull()
-    expect(result.datetime).toBe('2025-01-01T08:00')
+    expect(result.datetime).toBe(new Date(2025, 0, 1, 8, 0).toISOString())
   })
 
   it('still returns GPS when date extraction throws', async () => {
@@ -129,13 +129,13 @@ describe('extractExifData', () => {
 
   it('returns null datetime when exifr.gps returns null', async () => {
     mockGps.mockResolvedValue(null as never)
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-03-10T12:00:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 2, 10, 12, 0) })
 
     const result = await extractExifData(makeImageFile())
 
     expect(result.lat).toBeNull()
     expect(result.lng).toBeNull()
-    expect(result.datetime).toBe('2025-03-10T12:00')
+    expect(result.datetime).toBe(new Date(2025, 2, 10, 12, 0).toISOString())
   })
 
   it('ignores DateTimeOriginal when it is a string instead of a Date instance', async () => {
@@ -146,4 +146,18 @@ describe('extractExifData', () => {
 
     expect(result.datetime).toBeNull()
   })
+})
+
+// User decision: the database stores UTC; only what volunteers see is Singapore time.
+it('stores a Singapore photo time as its UTC instant', async () => {
+  const originalTz = process.env.TZ
+  process.env.TZ = 'Asia/Singapore'
+  try {
+    mockGps.mockResolvedValue(null as never)
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2026, 11, 22, 9, 30) })
+    const result = await extractExifData(makeImageFile())
+    expect(result.datetime).toBe('2026-12-22T01:30:00.000Z')
+  } finally {
+    process.env.TZ = originalTz
+  }
 })

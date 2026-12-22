@@ -41,6 +41,7 @@ function makeViewExportData(): ViewExportData {
       completionComment: '',
       observationLat: 1.234,
       observationLng: 103.456,
+      observationAccuracyM: 12,
       notes: 'Saw movement',
       submittedAt: '2026-03-14T09:15:00Z',
       sightingCount: 1,
@@ -58,6 +59,7 @@ function makeViewExportData(): ViewExportData {
       count: 2,
       sightingLat: 1.234,
       sightingLng: 103.456,
+      sightingAccuracyM: 6,
       observedAt: '2026-03-14T08:10:00Z',
       sightingNotes: 'Near the boardwalk',
       observationOutcome: 'SIGHTED',
@@ -137,7 +139,7 @@ describe('buildViewExportWorkbook', () => {
 
     expect(observations.getRow(1).getCell(1).value).toBe('Round Name')
     expect(observations.getRow(2).getCell(4).value).toBe('Tan Wei Ming')
-    expect(observations.getRow(2).getCell(15).value).toBe('media/Round 1/.../photo.jpg')
+    expect(observations.getRow(2).getCell(16).value).toBe('media/Round 1/.../photo.jpg')
     expect(incidents.getRow(1).getCell(13).value).toBe('Media Count')
     expect(incidents.getRow(1).getCell(14).value).toBe('Media Files')
     expect(incidents.getRow(2).getCell(13).value).toBe(1)

@@ -397,6 +397,48 @@ describe('observation-actions', () => {
       }))
     })
 
+    // ─── GPS accuracy ────────────────────────────────────────────────────
+
+    it('stores the GPS accuracy a volunteer locked for a new sighting', async () => {
+      setupUser()
+      methods.single
+        .mockResolvedValueOnce({ data: { id: 'obs-1' }, error: null })
+        .mockResolvedValueOnce({ data: { id: 'sight-1' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, outcome: 'SIGHTED', sightings: [{ ...sightingInput, location_accuracy_m: 8 }] })
+
+      expect(methods.insert).toHaveBeenCalledWith(expect.objectContaining({ species: 'RBL', location_accuracy_m: 8 }))
+    })
+
+    // Typed or map-tapped locations carry no accuracy; a stale value would mislead.
+    it('clears the stored accuracy when an existing sighting has none', async () => {
+      setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({ data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, observationId: 'obs-1', outcome: 'SIGHTED', sightings: [{ ...sightingInput, id: 'existing-sight' }] })
+
+      expect(methods.update).toHaveBeenCalledWith(expect.objectContaining({ species: 'RBL', location_accuracy_m: null }))
+    })
+
+    it('stores the walk-location accuracy for a Not Sighted draft', async () => {
+      setupUser()
+      methods.single.mockResolvedValueOnce({ data: { id: 'obs-1' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, outcome: 'NOT_SIGHTED', lat: 1.35, lng: 103.8, locationAccuracyM: 12 })
+
+      expect(methods.insert).toHaveBeenCalledWith(expect.objectContaining({ lat: 1.35, location_accuracy_m: 12 }))
+    })
+
+    // The draft always carries the whole form, so a missing walk location means the volunteer cleared it.
+    it('clears the stored walk location when the draft has none', async () => {
+      setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({ data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, observationId: 'obs-1', outcome: 'NOT_SIGHTED', lat: undefined, lng: undefined })
+
+      expect(methods.update).toHaveBeenCalledWith(expect.objectContaining({ lat: null, lng: null }))
+    })
+
     // ─── species_other tests ────────────────────────────────────────────
 
     it('includes species_other when inserting a new OTHER sighting', async () => {
@@ -560,7 +602,7 @@ describe('observation-actions', () => {
       id: observationId, slot_id: walkId, status: 'DRAFT',
       walk_completion: 'COMPLETED', outcome: 'SIGHTED',
       lat: 1.35, lng: 103.82, updated_at: '2026-10-24T12:00:00Z',
-      sightings: [{ species: 'RBL', species_other: null, lat: 1.36, lng: 103.83 }],
+      sightings: [{ species: 'RBL', species_other: null, count: '2', lat: 1.36, lng: 103.83 }],
     }
 
     beforeEach(() => {
@@ -697,6 +739,8 @@ describe('observation-actions', () => {
       [{ outcome: null }, 'Outcome is required.'],
       [{ sightings: [] }, 'At least one sighting is required when outcome is Sighted.'],
       [{ sightings: [{ lat: 0, lng: 1 }] }, 'GPS location is required for each sighting.'],
+      [{ sightings: [{ lat: 1, lng: 2, species: 'RBL', count: '' }] }, 'Count is required for each sighting.'],
+      [{ sightings: [{ lat: 1, lng: 2, species: 'RBL', count: '  ' }] }, 'Count is required for each sighting.'],
       [{ sightings: [{ lat: 1, lng: null }] }, 'GPS location is required for each sighting.'],
       [{ outcome: 'NOT_SIGHTED', lat: null }, 'GPS location is required for Not Sighted reports.'],
       [{ outcome: 'NOT_SIGHTED', lng: 0 }, 'GPS location is required for Not Sighted reports.'],
@@ -709,7 +753,7 @@ describe('observation-actions', () => {
 
     it.each([null, '', ' ', '\t\n', '\u00a0', '\u2003', '\ufeff'])('rejects blank Other species names: %j', async name => {
       methods.single.mockResolvedValue({ data: {
-        ...draft, sightings: [{ lat: 1, lng: 2, species: 'OTHER', species_other: name }],
+        ...draft, sightings: [{ lat: 1, lng: 2, count: '1', species: 'OTHER', species_other: name }],
       }, error: null })
       expect(await submitObservation(observationId, walkId)).toEqual({ error: 'Species name is required when "Other" is selected.' })
       expect(methods.update).not.toHaveBeenCalled()
@@ -717,7 +761,7 @@ describe('observation-actions', () => {
 
     it('accepts a named Other sighting', async () => {
       methods.single.mockResolvedValue({ data: {
-        ...draft, sightings: [{ lat: 1, lng: 2, species: 'OTHER', species_other: ' Langur ' }],
+        ...draft, sightings: [{ lat: 1, lng: 2, count: '1', species: 'OTHER', species_other: ' Langur ' }],
       }, error: null })
       expect(await submitObservation(observationId, walkId)).toEqual({ success: true })
     })

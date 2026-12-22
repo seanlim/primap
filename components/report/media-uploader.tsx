@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Camera, X, Loader2, ImageOff } from 'lucide-react'
 import { deleteMedia } from '@/lib/actions/observation-actions'
-import { extractExifData } from '@/lib/utils/exif'
+import { extractExifData, type ExifData } from '@/lib/utils/exif'
 import {
   OBSERVATION_MEDIA_BUCKET,
   INCIDENT_MEDIA_BUCKET,
@@ -19,7 +19,39 @@ import { type QueuedMedia } from '@/lib/types/observation'
 import { useMediaUrls } from './use-media-urls'
 import { uploadMedia } from '@/lib/utils/upload-media'
 import { useReportMediaBudget } from './report-media-budget'
-import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, isSupportedMediaType } from '@/lib/constants/media'
+import { formatTime_HH_MM } from '@/lib/utils/format-date'
+import { formatCoordinatePair } from '@/lib/utils/coordinates'
+import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, HEIC_MEDIA_MESSAGE, isSupportedMediaType, isHeicFile } from '@/lib/constants/media'
+
+export interface PhotoDetails {
+  time: string | null
+  lat: number | null
+  lng: number | null
+}
+
+interface PickedPhotoDetails extends PhotoDetails {
+  mediaId: string
+  fileName: string
+}
+
+function pickedDetailsFrom(
+  fileName: string,
+  exif: ExifData,
+): Omit<PickedPhotoDetails, 'mediaId'> | null {
+  const hasLocation = exif.lat != null && exif.lng != null
+  if (!exif.datetime && !hasLocation) return null
+  return {
+    fileName,
+    time: exif.datetime ? formatTime_HH_MM(exif.datetime) : null,
+    lat: hasLocation ? exif.lat : null,
+    lng: hasLocation ? exif.lng : null,
+  }
+}
+
+function describePhotoDetails({ time, lat, lng }: PhotoDetails) {
+  const location = lat !== null && lng !== null ? formatCoordinatePair(lat, lng) : 'no location'
+  return `${time ?? 'no time'} · ${location}`
+}
 
 export interface MediaItem {
   id: string
@@ -34,8 +66,8 @@ interface MediaUploaderProps {
   existingMedia: MediaItem[]
   maxFiles?: number
   label?: string
-  onExifGps?: (lat: number, lng: number) => void
-  onExifDatetime?: (datetime: string) => void
+  /** Called when the volunteer taps Use on a photo picked this session. */
+  onUsePhotoDetails?: (details: PhotoDetails) => void
   offline?: boolean
   clientParentId?: string
   syncKey?: number
@@ -66,8 +98,7 @@ export function MediaUploader({
   existingMedia,
   maxFiles = 10,
   label,
-  onExifGps,
-  onExifDatetime,
+  onUsePhotoDetails,
   offline = false,
   syncKey = 0,
   clientParentId,
@@ -98,8 +129,27 @@ export function MediaUploader({
   onMediaChangeRef.current = onMediaChange
   useEffect(() => { onMediaChangeRef.current?.(media) }, [media])
   const [localMedia, setLocalMedia] = useState<QueuedMedia[]>([])
+  const [pickedDetails, setPickedDetails] = useState<PickedPhotoDetails[]>([])
+  const listedDetails = pickedDetails.filter(details =>
+    media.some(item => item.id === details.mediaId) || localMedia.some(item => item.id === details.mediaId)
+  )
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+
+  // A file dropped beside the zone would make the browser open it and leave the page.
+  useEffect(() => {
+    if (readOnly) return
+    const ignoreFileDrop = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    window.addEventListener('dragover', ignoreFileDrop)
+    window.addEventListener('drop', ignoreFileDrop)
+    return () => {
+      window.removeEventListener('dragover', ignoreFileDrop)
+      window.removeEventListener('drop', ignoreFileDrop)
+    }
+  }, [readOnly])
   const blobUrlsRef = useRef<Record<string, string>>({})
 
   // Resolve URLs for server media via the shared hook (cache → signed URL,
@@ -149,41 +199,25 @@ export function MediaUploader({
   }, [reportCount, budgetKey, totalMedia, uploading.size, localMediaLoaded])
   const hasCapacity = budget ? budget.ready && budget.total < budget.maxFiles : totalMedia + uploading.size < maxFiles
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files) return
-
+  const addFiles = async (files: File[]) => {
     const effectiveParentId = clientParentId || parentId
     if (!effectiveParentId) return
 
-    const supportedFiles = Array.from(files).filter(file => isSupportedMediaType(file.type))
-    if (supportedFiles.length < files.length) setError(UNSUPPORTED_MEDIA_MESSAGE)
+    const supportedFiles = files.filter(file => isSupportedMediaType(file.type))
+    if (supportedFiles.length < files.length) setError(files.some(isHeicFile) ? HEIC_MEDIA_MESSAGE : UNSUPPORTED_MEDIA_MESSAGE)
     const allowed = budget
       ? budget.reserve(budgetKey, supportedFiles.length)
       : Math.max(0, maxFiles - totalMedia - uploading.size)
     const filesToUpload = supportedFiles.slice(0, allowed).map(file => ({ file, tempId: crypto.randomUUID() }))
-    if (filesToUpload.length === 0) {
-      if (inputRef.current) inputRef.current.value = ''
-      return
-    }
+    if (filesToUpload.length === 0) return
     updateUploadingCount(filesToUpload.length)
     setUploading(prev => new Set([...prev, ...filesToUpload.map(item => item.tempId)]))
-
-    let gpsFired = false
-    let datetimeFired = false
 
     for (const { file, tempId } of filesToUpload) {
       try {
         // Extract EXIF (works offline)
         const exifData = await extractExifData(file)
-        if (!gpsFired && exifData.lat && exifData.lng && onExifGps) {
-          onExifGps(exifData.lat, exifData.lng)
-          gpsFired = true
-        }
-        if (!datetimeFired && exifData.datetime && onExifDatetime) {
-          onExifDatetime(exifData.datetime)
-          datetimeFired = true
-        }
+        const picked = onUsePhotoDetails ? pickedDetailsFrom(file.name, exifData) : null
 
         if (offline || !parentId) {
           // Incidents do not have an offline path — they require an online
@@ -213,6 +247,7 @@ export function MediaUploader({
 
           // Update local state for preview
           setLocalMedia(prev => [...prev, queuedItem])
+          if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: tempId }])
           const blobUrl = URL.createObjectURL(file)
           blobUrlsRef.current[tempId] = blobUrl
           setBlobUrls(prev => ({ ...prev, [tempId]: blobUrl }))
@@ -229,6 +264,7 @@ export function MediaUploader({
 
           if (result.ok) {
             setMedia(prev => [...prev, result.media])
+            if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: result.media.id }])
           } else if (!result.retryable) {
             // An explicit rejection must not become an offline upload.
             setError(result.error)
@@ -257,6 +293,7 @@ export function MediaUploader({
               await saveMediaToQueue(queuedItem)
               await addToOutbox('UPLOAD_MEDIA', { mediaQueueId: tempId }, effectiveParentId)
               setLocalMedia(prev => [...prev, queuedItem])
+              if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: tempId }])
               const blobUrl = URL.createObjectURL(file)
               blobUrlsRef.current[tempId] = blobUrl
               setBlobUrls(prev => ({ ...prev, [tempId]: blobUrl }))
@@ -274,9 +311,28 @@ export function MediaUploader({
         })
       }
     }
+  }
 
-    // Reset input
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await addFiles(Array.from(e.target.files ?? []))
     if (inputRef.current) inputRef.current.value = ''
+  }
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setDragging(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+    setDragging(false)
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    void addFiles(Array.from(e.dataTransfer.files))
   }
 
   const handleDelete = async (mediaId: string) => {
@@ -424,6 +480,28 @@ export function MediaUploader({
         </div>
       )}
 
+      {onUsePhotoDetails && listedDetails.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-gray-500">From your photos</p>
+          {listedDetails.map(({ mediaId, fileName, ...details }) => (
+            <div key={mediaId} className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2">
+              <span className="min-w-0 text-xs text-gray-600">
+                <span className="block truncate text-gray-400">{fileName}</span>
+                <span>{describePhotoDetails(details)}</span>
+              </span>
+              <button
+                type="button"
+                aria-label={`Use time and location from ${fileName}`}
+                onClick={() => onUsePhotoDetails(details)}
+                className="shrink-0 rounded-lg border border-green-600 px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-50"
+              >
+                Use
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {localMedia.filter(item => item.uploadError).map(item => (
         <p key={item.id} className="text-xs text-red-500 bg-red-50 px-3 py-2 rounded-lg">
           {item.fileName} couldn&apos;t upload: {item.uploadError}. Remove it, then add it again or submit without it.
@@ -437,14 +515,32 @@ export function MediaUploader({
 
       {/* Upload button */}
       {!readOnly && hasCapacity && (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 py-2"
+        <div
+          role="group"
+          aria-label="Photos drop zone"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-4 transition-colors ${
+            dragging ? 'border-green-500 bg-green-50' : 'border-gray-300'
+          }`}
         >
-          <Camera className="w-4 h-4" />
-          {offline ? 'Add Photos (queued for upload)' : 'Add Photos'}
-        </button>
+          {dragging ? (
+            <p className="py-2.5 text-sm font-medium text-green-700">Drop photos here</p>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <Camera className="w-4 h-4" />
+                {offline ? 'Add Photos (queued for upload)' : 'Add Photos'}
+              </button>
+              <p className="hidden md:block text-xs text-gray-500">or drag photos here</p>
+            </>
+          )}
+        </div>
       )}
 
       {!readOnly && (

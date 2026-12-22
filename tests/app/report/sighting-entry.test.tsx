@@ -281,3 +281,40 @@ describe('collapsing sightings', () => {
     expect(submitObservation).not.toHaveBeenCalled()
   })
 })
+
+// Save and Submit sat below Additional Notes and Attendance, screens away on a phone.
+describe('action bar', () => {
+  it('keeps one Save and one Submit in the bar', async () => {
+    await openEditor()
+    const bar = screen.getByRole('toolbar', { name: 'Report actions' })
+    expect(within(bar).getByRole('button', { name: /Save/ })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: 'Submit Report' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Submit Report' })).toHaveLength(1)
+  })
+
+  it('shows why submit was blocked in the bar', async () => {
+    await openEditor()
+    await addSightingWithSpecies()
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Report' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+    const bar = screen.getByRole('toolbar', { name: 'Report actions' })
+    expect(await within(bar).findByText("Sighting #1 (Raffles' Banded Langur) needs a count.")).toBeInTheDocument()
+  })
+
+  it('steps aside while the volunteer types on a touch screen', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    await openEditor()
+    const count = await addSightingWithSpecies()
+    fireEvent.focus(count)
+    expect(screen.queryByRole('toolbar', { name: 'Report actions' })).not.toBeInTheDocument()
+    fireEvent.blur(count)
+    expect(screen.getByRole('toolbar', { name: 'Report actions' })).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it('stays put while typing with a mouse and keyboard', async () => {
+    await openEditor()
+    fireEvent.focus(await addSightingWithSpecies())
+    expect(screen.getByRole('toolbar', { name: 'Report actions' })).toBeInTheDocument()
+  })
+})

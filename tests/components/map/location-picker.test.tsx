@@ -2,9 +2,9 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, beforeEach, it, expect, vi } from 'vitest'
 import { LocationPicker } from '@/components/map/location-picker'
 
-const mapProps = vi.hoisted(() => ({ points: [] as unknown[], rendered: false }))
+const mapProps = vi.hoisted(() => ({ points: [] as unknown[], rendered: false, dragging: undefined as boolean | undefined }))
 vi.mock('@/lib/config/onemap', () => ({
-  default: (props: { points: unknown[] }) => { mapProps.points = props.points; mapProps.rendered = true; return null },
+  default: (props: { points: unknown[]; dragging?: boolean }) => { mapProps.points = props.points; mapProps.dragging = props.dragging; mapProps.rendered = true; return null },
   SINGAPORE_LAT_LNG: [1.3521, 103.8198],
 }))
 
@@ -127,4 +127,16 @@ it('keeps the map closed until asked for', () => {
   expect(mapProps.rendered).toBe(true)
   expect(mapProps.points).toEqual([{ position: [1.35, 103.8] }])
   expect(screen.getByRole('button', { name: 'Hide map' })).toBeInTheDocument()
+})
+
+// A one-finger swipe over an open map panned it instead of scrolling the page.
+it.each([
+  [true, false],
+  [false, true],
+])('lets one finger scroll the page on touch screens (coarse pointer: %s)', (coarse, dragging) => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' && coarse }))
+  renderPicker({ lat: 1.35, lng: 103.8 })
+  fireEvent.click(screen.getByRole('button', { name: 'Show on map' }))
+  expect(mapProps.dragging).toBe(dragging)
+  vi.unstubAllGlobals()
 })

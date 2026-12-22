@@ -260,6 +260,7 @@ export function LocationPicker({
           ref={mapRef}
           heightPx={192}
           initialCenter={pinPosition ?? SINGAPORE_LAT_LNG}
+          dragging={!window.matchMedia?.("(pointer: coarse)").matches}
           points={pinPosition ? [{ position: pinPosition }] : []}
           onClick={(coordinates) => {
             setManualLocation(coordinates[0], coordinates[1]);

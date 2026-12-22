@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Loader2 } from 'lucide-react'
 import { formatDate } from '@/lib/utils/format-date'
@@ -78,6 +79,13 @@ function speciesLabel(sighting: SightingForm) {
   return SPECIES_OPTIONS.find(o => o.value === sighting.species)?.label ?? sighting.species
 }
 
+const subscribeNothing = () => () => {}
+
+function isTextEntry(target: EventTarget) {
+  return target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !['checkbox', 'radio', 'file', 'button', 'submit'].includes(target.type))
+}
+
 function formatCoordinates(lat: number | null, lng: number | null) {
   return lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'not set'
 }
@@ -133,6 +141,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     })) ?? []
   )
   const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
+  // On touch screens the keyboard leaves little room; the action bar would cover the field being typed in.
+  const [typing, setTyping] = useState(false)
+  const isClient = useSyncExternalStore(subscribeNothing, () => true, () => false)
   const [pendingPhoto, setPendingPhoto] = useState<{ index: number; details: PhotoDetails } | null>(null)
   const pendingPhotoSighting = pendingPhoto ? sightings[pendingPhoto.index] : undefined
   const [expandedId, setExpandedId] = useState<string | null>(
@@ -1073,7 +1084,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       { key: 'observation', clientParentId: clientDraftId, count: observationMedia.length },
       ...sightings.map(s => ({ key: s.clientTempId, clientParentId: s.clientTempId, count: s.media.length })),
     ]}>
-    <div className="space-y-6">
+    <div
+      className="space-y-6 pb-16"
+      onFocusCapture={(e) => setTyping(isTextEntry(e.target) && Boolean(window.matchMedia?.('(pointer: coarse)').matches))}
+      onBlurCapture={() => setTyping(false)}
+    >
       <Breadcrumb
         items={[
           { label: 'Reports', href: '/report' },
@@ -1388,14 +1403,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         </div>
       )}
 
-      {error && (
-        <p className="text-sm text-red-500 bg-red-50 p-3 rounded-lg">{error}</p>
-      )}
-
-      {savedMessage && (
-        <p className="text-sm text-green-600 bg-green-50 p-3 rounded-lg">{savedMessage}</p>
-      )}
-
       {!isOnline && (
         <p className="text-sm text-amber-700 bg-amber-50 p-3 rounded-lg flex items-center gap-2">
           <span className="w-2 h-2 bg-amber-600 rounded-full"></span>
@@ -1410,23 +1417,35 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         disabled={!isOnline}
       />
 
-      {/* Actions */}
-      <div className="flex gap-3">
-        <button
-          onClick={() => handleSaveDraft()}
-          disabled={saving}
-          className="flex-1 py-3 px-4 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium transition-colors disabled:opacity-50"
+      {/* Portalled: a transformed ancestor (page fade-in) would pin a fixed bar to the page instead of the screen. */}
+      {isClient && !typing && createPortal(
+        <div
+          role="toolbar"
+          aria-label="Report actions"
+          className="fixed left-0 right-0 bottom-[var(--bottom-nav-h)] md:left-64 md:bottom-0 z-40 bg-white/95 backdrop-blur-sm border-t border-gray-200"
         >
-          {saving && !submitting ? 'Saving...' : 'Save Draft'}
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={!isOnline || saving || !walkCompletion}
-          className="flex-1 bg-green-600 text-white py-3 px-4 rounded-xl hover:bg-green-700 disabled:opacity-50 font-medium transition-colors"
-        >
-          {submitting ? 'Submitting...' : 'Submit Report'}
-        </button>
-      </div>
+          <div className="max-w-lg md:max-w-6xl mx-auto px-4 py-2 flex items-center gap-2">
+            <p aria-live="polite" className={`flex-1 min-w-0 text-xs ${error ? 'text-red-600' : 'text-green-700'}`}>
+              {error || savedMessage}
+            </p>
+            <button
+              onClick={() => handleSaveDraft()}
+              disabled={saving}
+              className="shrink-0 py-2 px-3 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors disabled:opacity-50"
+            >
+              {saving && !submitting ? 'Saving...' : 'Save Draft'}
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={!isOnline || saving || !walkCompletion}
+              className="shrink-0 bg-green-600 text-white py-2 px-3 rounded-xl hover:bg-green-700 disabled:opacity-50 text-sm font-medium transition-colors"
+            >
+              {submitting ? 'Submitting...' : 'Submit Report'}
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
 
       <ConfirmationDialog
         open={pendingDelete !== undefined}

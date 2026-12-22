@@ -4,6 +4,8 @@
 :root {
   --background: #f9fafb;
   --foreground: #111827;
+  /* Mobile bottom nav height: its h-16 row plus .safe-area-bottom padding. */
+  --bottom-nav-h: calc(4rem + env(safe-area-inset-bottom));
 }
 
 @theme inline {

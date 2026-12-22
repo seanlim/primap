@@ -1155,11 +1155,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                       updateSighting(index, 'lng', newLng)
                     }}
                   />
-                  {sighting.lat && sighting.lng && (
-                    <p className="text-xs text-gray-400 mt-1">
-                      {sighting.lat.toFixed(5)}, {sighting.lng.toFixed(5)}
-                    </p>
-                  )}
                 </div>
 
                 <div>
@@ -1231,11 +1226,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
               triggerDebouncedSave()
             }}
           />
-          {lat && lng && (
-            <p className="text-xs text-gray-400 mt-1">
-              {lat.toFixed(5)}, {lng.toFixed(5)}
-            </p>
-          )}
         </div>
       )}
 

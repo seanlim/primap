@@ -10,8 +10,8 @@ import { LocationPicker } from '@/components/map/location-picker'
 import { TimeInput } from '@/components/report/time-input'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { DeleteSightingDialog } from '@/components/report/delete-sighting-dialog'
 import { sightingHasData } from '@/lib/utils/sighting'
-import { getSpeciesDisplayName } from '@/lib/constants/species'
 
 interface SightingData {
   id: string
@@ -454,14 +454,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
         </button>
       </div>
 
-      <ConfirmationDialog
-        open={pendingDelete !== undefined}
-        title="Delete sighting?"
-        message={pendingDelete ? `Sighting #${(pendingDeleteIndex ?? 0) + 1} (${getSpeciesDisplayName(pendingDelete.species, pendingDelete.speciesOther) ?? 'no species'}) and everything entered for it, including photos, will be removed.` : ''}
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          if (pendingDeleteIndex !== null) removeSighting(pendingDeleteIndex)
+      <DeleteSightingDialog
+        index={pendingDeleteIndex}
+        sighting={pendingDelete}
+        onConfirm={(index) => {
+          removeSighting(index)
           setPendingDeleteIndex(null)
         }}
         onCancel={() => setPendingDeleteIndex(null)}

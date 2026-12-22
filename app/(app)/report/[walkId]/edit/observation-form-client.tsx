@@ -14,6 +14,7 @@ import { MediaUploader, type MediaItem } from '@/components/report/media-uploade
 import { StepIndicator } from '@/components/report/step-indicator'
 import { SlotAttendanceCard, type AttendanceMember } from '@/components/report/slot-attendance-card'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { DeleteSightingDialog } from '@/components/report/delete-sighting-dialog'
 import { sightingHasData, sightingProblem } from '@/lib/utils/sighting'
 import { getSpeciesDisplayName } from '@/lib/constants/species'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -1522,14 +1523,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         document.body,
       )}
 
-      <ConfirmationDialog
-        open={pendingDelete !== undefined}
-        title="Delete sighting?"
-        message={pendingDelete ? `Sighting #${(pendingDeleteIndex ?? 0) + 1} (${getSpeciesDisplayName(pendingDelete.species, pendingDelete.speciesOther) ?? 'no species'}) and everything entered for it, including photos, will be removed.` : ''}
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          if (pendingDeleteIndex !== null) removeSighting(pendingDeleteIndex)
+      <DeleteSightingDialog
+        index={pendingDeleteIndex}
+        sighting={pendingDelete}
+        onConfirm={(index) => {
+          removeSighting(index)
           setPendingDeleteIndex(null)
         }}
         onCancel={() => setPendingDeleteIndex(null)}

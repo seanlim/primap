@@ -149,7 +149,7 @@ type MapProps = {
   initialZoom?: number;
   /** Called once the underlying Leaflet map instance is ready for control */
   onReady?: () => void;
-  /** One-finger panning; Leaflet's default is on. */
+  /** Drag-to-pan; turned off on touch screens so a swipe scrolls the page. */
   dragging?: boolean;
 };
 

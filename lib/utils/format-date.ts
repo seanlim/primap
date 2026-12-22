@@ -49,6 +49,7 @@ export function formatTime_HH_MM(timestamp: string | Date): string {
     hour12: false,
   });
 }
+
 /** The `HH:MM` of a `YYYY-MM-DDTHH:mm` wall-clock value; empty when there is no time. */
 export function wallClockTime(dateTime: string): string {
   return dateTime.slice(11, 16)

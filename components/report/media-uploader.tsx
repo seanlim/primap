@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Camera, X, Loader2, ImageOff } from 'lucide-react'
 import { deleteMedia } from '@/lib/actions/observation-actions'
-import { extractExifData } from '@/lib/utils/exif'
+import { extractExifData, type ExifData } from '@/lib/utils/exif'
 import {
   OBSERVATION_MEDIA_BUCKET,
   INCIDENT_MEDIA_BUCKET,
@@ -36,7 +36,7 @@ interface PickedPhotoDetails extends PhotoDetails {
 
 function pickedDetailsFrom(
   fileName: string,
-  exif: Awaited<ReturnType<typeof extractExifData>>,
+  exif: ExifData,
 ): Omit<PickedPhotoDetails, 'mediaId'> | null {
   const hasLocation = exif.lat != null && exif.lng != null
   if (!exif.datetime && !hasLocation) return null
@@ -200,7 +200,6 @@ export function MediaUploader({
   const hasCapacity = budget ? budget.ready && budget.total < budget.maxFiles : totalMedia + uploading.size < maxFiles
 
   const addFiles = async (files: File[]) => {
-
     const effectiveParentId = clientParentId || parentId
     if (!effectiveParentId) return
 
@@ -294,7 +293,7 @@ export function MediaUploader({
               await saveMediaToQueue(queuedItem)
               await addToOutbox('UPLOAD_MEDIA', { mediaQueueId: tempId }, effectiveParentId)
               setLocalMedia(prev => [...prev, queuedItem])
-          if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: tempId }])
+              if (picked) setPickedDetails(prev => [...prev, { ...picked, mediaId: tempId }])
               const blobUrl = URL.createObjectURL(file)
               blobUrlsRef.current[tempId] = blobUrl
               setBlobUrls(prev => ({ ...prev, [tempId]: blobUrl }))

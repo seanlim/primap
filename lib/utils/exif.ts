@@ -1,7 +1,7 @@
 import exifr from 'exifr'
 import { toLocalDateString } from '@/lib/utils/format-date'
 
-interface ExifData {
+export interface ExifData {
   lat: number | null
   lng: number | null
   datetime: string | null

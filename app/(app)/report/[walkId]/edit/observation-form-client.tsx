@@ -330,7 +330,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             observedAt: s.observedAt || '',
             lat: fromStoredCoordinate(s.lat),
             lng: fromStoredCoordinate(s.lng),
-      locationAccuracyM: s.locationAccuracyM ?? null,
+            locationAccuracyM: s.locationAccuracyM ?? null,
             notes: s.notes || '',
             media: s.media || [],
           })),
@@ -626,7 +626,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         observedAt: s.observedAt || '',
         lat: fromStoredCoordinate(s.lat),
         lng: fromStoredCoordinate(s.lng),
-      locationAccuracyM: s.locationAccuracyM ?? null,
+        locationAccuracyM: s.locationAccuracyM ?? null,
         notes: s.notes || '',
         media: s.media || [],
       }))
@@ -925,7 +925,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setSaveStatus({ kind: 'failed' })
     const delay = Math.min(SAVE_RETRY_MAX_MS, SAVE_RETRY_BASE_MS * 2 ** saveRetryAttemptRef.current)
     saveRetryAttemptRef.current += 1
-    saveRetryTimerRef.current = setTimeout(() => handleSaveDraftRef.current?.(true), delay)
+    saveRetryTimerRef.current = setTimeout(() => handleSaveDraftRef.current(true), delay)
   }
 
   const handleSaveDraft = async (silent = false): Promise<void> => {

@@ -151,3 +151,33 @@ it('keeps a time the volunteer typed when a photo is added', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Stub photo taken 07:42' }))
   expect(screen.getByLabelText('Time')).toHaveValue('09:05')
 })
+
+// Add Sighting sat ~40 px above Sighting #1's trash icon; a volunteer nearly deleted one.
+it('puts Add Sighting after the last sighting', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  const lastCard = screen.getByText('Sighting #1')
+  const add = screen.getByRole('button', { name: /Add Sighting/ })
+  expect(lastCard.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('asks before deleting a sighting that has data', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent("Sighting #1 (Raffles' Banded Langur)")
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByText('Sighting #1')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(screen.queryByText('Sighting #1')).not.toBeInTheDocument()
+})
+
+it('deletes an empty sighting without asking', async () => {
+  await openEditor()
+  fireEvent.click(screen.getByRole('button', { name: /Add Sighting/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText('Sighting #1')).not.toBeInTheDocument()
+})

@@ -10,6 +10,8 @@ import { LocationPicker } from '@/components/map/location-picker'
 import { TimeInput } from '@/components/report/time-input'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
+import { sightingHasData } from '@/lib/utils/sighting'
+import { getSpeciesDisplayName } from '@/lib/constants/species'
 
 interface SightingData {
   id: string
@@ -101,6 +103,8 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       media: s.media || [],
     }))
   )
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
+  const pendingDelete = pendingDeleteIndex === null ? undefined : sightings[pendingDeleteIndex]
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [showSaveDialog, setShowSaveDialog] = useState(false)
@@ -124,6 +128,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
 
   const removeSighting = (index: number) => {
     setSightings(prev => prev.filter((_, i) => i !== index))
+  }
+
+  const requestRemoveSighting = (index: number) => {
+    if (sightingHasData(sightings[index])) setPendingDeleteIndex(index)
+    else removeSighting(index)
   }
 
   const updateSighting = (index: number, field: keyof SightingForm, value: string | number | null) => {
@@ -246,14 +255,6 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       <div className="bg-white rounded-2xl p-5 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-900">Sightings</h2>
-          <button
-            type="button"
-            onClick={addSighting}
-            className="flex items-center gap-1 text-sm text-green-600 font-medium hover:text-green-700"
-          >
-            <Plus className="w-4 h-4" />
-            Add Sighting
-          </button>
         </div>
 
         {sightings.length === 0 && (
@@ -268,8 +269,9 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
               <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
               <button
                 type="button"
-                onClick={() => removeSighting(index)}
-                className="text-red-400 hover:text-red-600"
+                onClick={() => requestRemoveSighting(index)}
+                aria-label={`Delete sighting ${index + 1}`}
+                className="-m-3.5 p-3.5 text-red-400 hover:text-red-600"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -376,6 +378,15 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
             )}
           </div>
         ))}
+
+        <button
+          type="button"
+          onClick={addSighting}
+          className="w-full flex items-center justify-center gap-1 py-2.5 border border-dashed border-green-300 rounded-xl text-sm text-green-600 font-medium hover:bg-green-50 hover:text-green-700"
+        >
+          <Plus className="w-4 h-4" />
+          Add Sighting
+        </button>
       </div>
 
       {/* Notes */}
@@ -445,6 +456,19 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
           {saving ? 'Saving...' : 'Save Changes'}
         </button>
       </div>
+
+      <ConfirmationDialog
+        open={pendingDelete !== undefined}
+        title="Delete sighting?"
+        message={pendingDelete ? `Sighting #${(pendingDeleteIndex ?? 0) + 1} (${getSpeciesDisplayName(pendingDelete.species, pendingDelete.speciesOther) ?? 'no species'}) and everything entered for it, including photos, will be removed.` : ''}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          if (pendingDeleteIndex !== null) removeSighting(pendingDeleteIndex)
+          setPendingDeleteIndex(null)
+        }}
+        onCancel={() => setPendingDeleteIndex(null)}
+      />
 
       <ConfirmationDialog
         open={showSaveDialog}

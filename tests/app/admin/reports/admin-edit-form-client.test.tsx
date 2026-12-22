@@ -283,18 +283,24 @@ describe('AdminEditFormClient', () => {
       renderForm()
       expect(screen.getByText('Sighting #1')).toBeInTheDocument()
 
-      // Click the delete button (Trash2 icon button)
-      const deleteButtons = screen.getAllByRole('button').filter((btn) =>
-        btn.querySelector('svg')
-      )
-      // Find the trash button in the sighting card
-      const trashBtn = deleteButtons.find((btn) => {
-        const parent = btn.closest('.border.border-gray-200')
-        return parent !== null
-      })
-      if (trashBtn) fireEvent.click(trashBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+      expect(screen.getByTestId('confirmation-dialog')).toHaveTextContent("Sighting #1 (Raffles' Banded Langur)")
+      fireEvent.click(screen.getByTestId('confirm-btn'))
 
       expect(screen.queryByText('Sighting #1')).not.toBeInTheDocument()
+    })
+
+    it('keeps the sighting when the delete is cancelled', () => {
+      renderForm()
+      fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+      fireEvent.click(screen.getByTestId('cancel-btn'))
+      expect(screen.getByText('Sighting #1')).toBeInTheDocument()
+    })
+
+    it('puts Add Sighting after the last sighting', () => {
+      renderForm()
+      const add = screen.getByRole('button', { name: /Add Sighting/ })
+      expect(screen.getByText('Sighting #1').compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
     it('shows species name field when OTHER is selected', () => {
@@ -554,15 +560,8 @@ describe('AdminEditFormClient', () => {
       }
       renderForm(obsWithGps)
 
-      // Remove the sighting
-      const deleteButtons = screen.getAllByRole('button').filter((btn) =>
-        btn.querySelector('svg')
-      )
-      const trashBtn = deleteButtons.find((btn) => {
-        const parent = btn.closest('.border.border-gray-200')
-        return parent !== null
-      })
-      if (trashBtn) fireEvent.click(trashBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete sighting 1' }))
+      fireEvent.click(screen.getByTestId('confirm-btn'))
 
       // Now set location via LocationPicker mock
       fireEvent.click(screen.getByTestId('set-location'))

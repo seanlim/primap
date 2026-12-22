@@ -160,3 +160,14 @@ it('clears the location when a coordinate field is emptied', () => {
   rerender(<LocationPicker lat={null} lng={null} onLocationChange={onLocationChange} />)
   expect(screen.getByLabelText('Longitude')).toHaveValue('103.82039')
 })
+
+// Closing the sighting stops GPS; reopening must not offer a fix from before it closed.
+it('drops the old GPS fix when its sighting closes', () => {
+  const { rerender } = render(<LocationPicker lat={1.35} lng={103.8} onLocationChange={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Get current location' }))
+  act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 9 } }))
+  rerender(<LocationPicker lat={1.35} lng={103.8} active={false} onLocationChange={vi.fn()} />)
+  rerender(<LocationPicker lat={1.35} lng={103.8} active onLocationChange={vi.fn()} />)
+  expect(screen.queryByRole('button', { name: 'Use current location' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Get current location' })).toBeInTheDocument()
+})

@@ -163,10 +163,7 @@ export function LocationPicker({
   useEffect(() => {
     if (!active) return;
     if (!hasCoords) startWatching();
-    return () => {
-      if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    };
+    return stopWatching;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 

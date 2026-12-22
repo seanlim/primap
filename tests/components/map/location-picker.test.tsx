@@ -78,7 +78,7 @@ it('shows the live GPS accuracy and only records the location once locked', () =
   act(() => emitFix({ coords: { latitude: 1.3601, longitude: 103.8102, accuracy: 7.6 } }))
   expect(screen.getByText('±8 m')).toBeInTheDocument()
   expect(onLocationChange).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use current location' }))
   expect(onLocationChange).toHaveBeenCalledWith(1.3601, 103.8102, 7.6)
   expect(clearWatch).toHaveBeenCalledWith(7)
 })
@@ -86,10 +86,10 @@ it('shows the live GPS accuracy and only records the location once locked', () =
 it('refreshes a locked location without replacing it until the new fix is locked', () => {
   const { onLocationChange } = renderPicker({ lat: 1.35, lng: 103.8 })
   expect(watchPosition).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh GPS' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Get current location' }))
   act(() => emitFix({ coords: { latitude: 1.37, longitude: 103.79, accuracy: 5 } }))
   expect(onLocationChange).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use current location' }))
   expect(onLocationChange).toHaveBeenCalledWith(1.37, 103.79, 5)
 })
 
@@ -115,7 +115,7 @@ it('keeps waiting for a fix after a transient GPS error', () => {
   expect(clearWatch).not.toHaveBeenCalled()
   act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 9 } }))
   expect(screen.queryByText(/GPS position unavailable/)).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use current location' }))
   expect(onLocationChange).toHaveBeenCalledWith(1.36, 103.81, 9)
 })
 

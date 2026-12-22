@@ -1252,7 +1252,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                       />
                       {(sighting.lat == null || sighting.lng == null) && (
                         <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-2">
-                          Location missing. Lock a GPS fix or enter coordinates before submitting.
+                          Location missing. Use current location or enter coordinates before submitting.
                         </p>
                       )}
                     </div>

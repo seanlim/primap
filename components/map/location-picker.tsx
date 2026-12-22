@@ -227,7 +227,7 @@ export function LocationPicker({
             disabled={!fix}
             className="shrink-0 rounded-lg bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
           >
-            Lock location
+            Use current location
           </button>
         ) : (
           <button
@@ -236,7 +236,7 @@ export function LocationPicker({
             className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-50"
           >
             <Crosshair className="w-3.5 h-3.5" />
-            Refresh GPS
+            Get current location
           </button>
         )}
       </div>

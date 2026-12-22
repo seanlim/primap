@@ -509,6 +509,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     return true
   }
 
+  const markServerSaved = () => {
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryAttemptRef.current = 0
+    setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
+  }
+
   const syncOnReconnectRef = useRef<() => Promise<void>>(async () => {})
   const syncOnReconnect = async () => {
     if (syncingRef.current) return
@@ -564,8 +570,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
 
       // No conflict — push local to server
-      const pushed = await pushLocalToServer()
-      setSaveStatus({ kind: pushed ? 'saved' : 'local', at: formatTime_HH_MM(new Date()) })
+      if (await pushLocalToServer()) markServerSaved()
+      else setSaveStatus({ kind: 'local', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       console.error('[offline-sync] sync on reconnect failed:', err)
       setError('Failed to sync: ' + String(err))
@@ -595,8 +601,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
       // explicit user override: push without the optimistic-concurrency
       // guard, same semantics the dialog promises
-      const pushed = await pushLocalToServer({ ignoreConflictGuard: true })
-      setSaveStatus({ kind: pushed ? 'saved' : 'local', at: formatTime_HH_MM(new Date()) })
+      if (await pushLocalToServer({ ignoreConflictGuard: true })) markServerSaved()
+      else setSaveStatus({ kind: 'local', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       setError('Failed to sync: ' + String(err))
     } finally {
@@ -973,8 +979,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       } else {
         await applySaveResult(formData, result)
         updateServerSnapshot(savingSnapshot)
-        saveRetryAttemptRef.current = 0
-        setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
+        markServerSaved()
       }
     } catch (err) {
       console.error('[save] draft save failed:', err)

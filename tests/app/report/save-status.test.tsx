@@ -173,3 +173,34 @@ it('does not claim Saved when the reconnect sync hits a conflict', async () => {
   expect(within(bar()).queryByText(/^Saved \d{2}:\d{2}$/)).not.toBeInTheDocument()
   expect(within(bar()).getByText(/^Saved locally \d{2}:\d{2}$/)).toBeInTheDocument()
 })
+
+it('starts the retry wait again after a reconnect sync gets through', async () => {
+  const retryDelays: number[] = []
+  const realSetTimeout = window.setTimeout
+  vi.spyOn(window, 'setTimeout').mockImplementation(((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    if (delay !== undefined && delay >= 2000 && delay <= 30000 && delay !== 5000 && delay !== 3000) retryDelays.push(delay)
+    return realSetTimeout(handler, delay, ...args)
+  }) as typeof window.setTimeout)
+  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  await openEditor()
+  const saveNow = async () => {
+    const calls = vi.mocked(saveDraft).mock.calls.length
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+    await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(calls + 1))
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Save Now' })).toBeEnabled())
+  }
+  await saveNow()
+  await saveNow()
+  expect(retryDelays).toEqual([2000, 4000])
+
+  vi.mocked(saveDraft).mockResolvedValue(saved)
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  await act(async () => { window.dispatchEvent(new Event('offline')) })
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  await within(bar()).findByText(/^Saved \d{2}:\d{2}$/)
+
+  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  await saveNow()
+  expect(retryDelays.at(-1)).toBe(2000)
+})

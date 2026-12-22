@@ -511,6 +511,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
 
   const markServerSaved = () => {
     if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = null
     saveRetryAttemptRef.current = 0
     setError('')
     setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
@@ -928,7 +929,10 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setSaveStatus({ kind: 'retrying' })
     const delay = Math.min(SAVE_RETRY_MAX_MS, SAVE_RETRY_BASE_MS * 2 ** saveRetryAttemptRef.current)
     saveRetryAttemptRef.current += 1
-    saveRetryTimerRef.current = setTimeout(() => handleSaveDraftRef.current(true), delay)
+    saveRetryTimerRef.current = setTimeout(() => {
+      saveRetryTimerRef.current = null
+      handleSaveDraftRef.current(true)
+    }, delay)
   }
 
   const handleSaveDraft = async (silent = false): Promise<void> => {
@@ -937,6 +941,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setSaving(true)
     if (!silent) setError('')
     if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = null
     // An automatic save keeps showing the failure until one gets through.
     setSaveStatus(prev => silent && (prev.kind === 'retrying' || prev.kind === 'failed') ? prev : { kind: 'saving' })
 
@@ -993,12 +998,21 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }
   handleSaveDraftRef.current = handleSaveDraft
 
+  const saveDraftOnDevice = async () => {
+    const snapshot = serializeFormState(formStateRef.current)
+    const existingDraft = await getDraft(slot.id)
+    await putDraft(slot.id, buildDraftData(), existingDraft?.serverUpdatedAt ?? null)
+    updateLocalSnapshot(snapshot)
+  }
+
   // Auto-save
   const autoSaveRef = useRef(0)
   useEffect(() => {
     if (autoSaveCounter > 0 && autoSaveCounter !== autoSaveRef.current) {
       autoSaveRef.current = autoSaveCounter
-      handleSaveDraft(true).then(() => setAutoSavingIndexes(new Set()))
+      // While a retry is waiting, the edit stays on the device; the retry sends it.
+      const save = saveRetryTimerRef.current ? saveDraftOnDevice : () => handleSaveDraft(true)
+      save().then(() => setAutoSavingIndexes(new Set()))
     }
   }, [autoSaveCounter]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1022,6 +1036,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     submittingRef.current = true
     if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current)
     if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    saveRetryTimerRef.current = null
     try {
       await submitReport()
     } finally {

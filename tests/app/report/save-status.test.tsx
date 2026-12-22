@@ -138,6 +138,19 @@ it('waits longer after each failure, up to 30 s, until a save succeeds', async (
   expect(retryDelays.at(-1)).toBe(2000)
 })
 
+// User decision: while a retry is waiting, typing must not send extra requests to a struggling server.
+it('keeps edits on the device while a retry is waiting', async () => {
+  vi.mocked(saveDraft).mockRejectedValue(new TypeError('Failed to fetch'))
+  await openEditor()
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  await within(bar()).findByText(FAILED)
+  const serverCalls = vi.mocked(saveDraft).mock.calls.length
+  typeNotes('three adults')
+  await waitFor(() => expect(putDraft).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ notes: 'three adults' }), null), { timeout: 3000 })
+  expect(saveDraft).toHaveBeenCalledTimes(serverCalls)
+  expect(within(bar()).getByText(FAILED)).toBeInTheDocument()
+})
+
 // User decision: a save the server refused won't succeed by retrying, so say so instead.
 it('stops and explains when the server refuses a save', async () => {
   vi.mocked(saveDraft).mockResolvedValue({ error: 'Not authenticated' })

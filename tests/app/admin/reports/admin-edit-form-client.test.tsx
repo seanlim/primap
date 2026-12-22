@@ -457,9 +457,13 @@ describe('AdminEditFormClient', () => {
       ).toBeInTheDocument()
     })
 
-    it('changes only the time of a sighting, keeping its date', async () => {
+    // User decision: a sighting happens on its walk, so an edited time always lands on the walk date.
+    it('puts an edited time on the walk date', async () => {
       mockAdminUpdateObservation.mockResolvedValueOnce({ success: true })
-      renderForm()
+      renderForm({
+        ...sightedObservation,
+        sightings: [{ ...sightedObservation.sightings[0], observedAt: '2026-03-31T23:50' }],
+      })
 
       fireEvent.change(screen.getByLabelText('Time'), { target: { value: '21:05' } })
       fireEvent.click(screen.getByText('Save Changes'))

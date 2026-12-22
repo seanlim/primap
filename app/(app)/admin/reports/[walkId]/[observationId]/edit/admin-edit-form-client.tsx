@@ -322,10 +322,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
                     <TimeInput
                       id={`time-${index}`}
                       value={wallClockTime(sighting.observedAt)}
-                      onChange={(time) => {
-                        const date = sighting.observedAt.slice(0, 10) || slot.walkDate
-                        updateSighting(index, 'observedAt', time ? `${date}T${time}` : '')
-                      }}
+                      onChange={(time) => updateSighting(index, 'observedAt', time ? `${slot.walkDate}T${time}` : '')}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                     />
                   </div>

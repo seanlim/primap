@@ -138,7 +138,7 @@ it('shows a failed queued photo with its reason instead of "Queued"', async () =
   expect(screen.getByText(/couldn't upload: Maximum of 10 media files allowed per report/i)).toBeInTheDocument()
 })
 
-// User decision on #148: photo metadata must not change the form unless the volunteer asks.
+// User decision: photo metadata must not change the form unless the volunteer asks.
 describe('using a photo time and location', () => {
   function sightingPicker(onUsePhotoDetails = vi.fn()) {
     const { container } = render(

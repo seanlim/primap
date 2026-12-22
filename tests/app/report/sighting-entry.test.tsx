@@ -139,7 +139,7 @@ it('starts the next sighting at the previous sighting time', async () => {
   expect(times[1]).toHaveValue('07:40')
 })
 
-// User decisions on #148: a photo only changes the form after the volunteer confirms it,
+// User decisions: a photo only changes the form after the volunteer confirms it,
 // and only the values the photo has.
 describe('using a photo time and location', () => {
   async function sightingAt0730() {
@@ -261,7 +261,7 @@ describe('collapsing sightings', () => {
     expect(screen.getByRole('button', { name: /^Sighting 1/ })).toBeInTheDocument()
   })
 
-  // User decision on #153: the chevron header opens and closes a card; no separate Edit link.
+  // User decision: the chevron header opens and closes a card; no separate Edit link.
   it('opens and closes a sighting from its header', async () => {
     await openEditor()
     await addSightingWithSpecies()

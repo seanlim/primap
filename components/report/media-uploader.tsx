@@ -66,10 +66,7 @@ interface MediaUploaderProps {
   existingMedia: MediaItem[]
   maxFiles?: number
   label?: string
-  /**
-   * Offers each photo picked in this session that carries a capture time or
-   * location; called only when the volunteer taps Use on one of them.
-   */
+  /** Called when the volunteer taps Use on a photo picked this session. */
   onUsePhotoDetails?: (details: PhotoDetails) => void
   offline?: boolean
   clientParentId?: string

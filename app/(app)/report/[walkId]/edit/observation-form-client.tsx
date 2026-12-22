@@ -948,13 +948,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       updateLocalSnapshot(savingSnapshot)
       const savedLocally: SaveStatus = { kind: 'local', at: formatTime_HH_MM(new Date()) }
 
-      // 2. If offline, we're done
       if (!navigator.onLine) {
         setSaveStatus(savedLocally)
         return
       }
 
-      // 3. Online: push to server
       const result = await saveDraft({
         walkId: slot.id,
         observationId,

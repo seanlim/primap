@@ -80,7 +80,7 @@ it('says the save is only on this device when offline', async () => {
 })
 
 // A failed silent autosave used to read "Saved locally", hiding that the server never got it.
-// User decision on #151: a failure retries by itself, backing off, instead of waiting for a tap.
+// User decision: a failure retries by itself, backing off, instead of waiting for a tap.
 const FAILED = 'Save failed. Retrying...'
 
 it('shows a failed autosave and retries it without a tap', async () => {

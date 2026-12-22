@@ -295,7 +295,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, [serializeFormState])
 
   // --- LOCAL-FIRST INITIALIZATION ---
+  const loadPushStartedRef = useRef(false)
   useEffect(() => {
+    // Initial state comes from the server's copy, before any local draft is applied.
+    const serverSnapshot = existingObservation ? serializeFormState(formStateRef.current) : null
+
     async function initializeFromLocalFirst() {
       const draft = await getDraft(slot.id)
 
@@ -337,15 +341,16 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
       // If neither: empty defaults (new observation or offline first visit)
     }
-    initializeFromLocalFirst().then(async () => {
-      // Initialize dirty-state snapshots after form state is loaded
-      // Use requestAnimationFrame to ensure state updates have flushed
-      requestAnimationFrame(() => {
-        updateBothSnapshots()
-      })
+    initializeFromLocalFirst().then(() => requestAnimationFrame(async () => {
+      // Requested after the draft's state updates, so the snapshots see the loaded form.
+      const loadedSnapshot = serializeFormState(formStateRef.current)
+      updateBothSnapshots()
 
-      // If there's a local draft and we're online, push to server
-      // (covers case where tab-close save wrote to IndexedDB but server push didn't complete)
+      // Push only changes the server lacks, e.g. a tab-close save that never reached it.
+      // An unchanged push bumps the server version and conflicts with other devices,
+      // and React's dev double-mount would otherwise send it twice.
+      if (loadedSnapshot === serverSnapshot || loadPushStartedRef.current) return
+      loadPushStartedRef.current = true
       const draft = await getDraft(slot.id)
       if (draft && navigator.onLine) {
         // Check for conflicts before pushing (same logic as syncOnReconnect)
@@ -365,7 +370,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         }
         pushLocalToServer()
       }
-    })
+    }))
   }, [slot.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- ONLINE/OFFLINE DETECTION + RECONNECT ---

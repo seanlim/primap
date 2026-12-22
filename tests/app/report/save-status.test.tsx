@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { useRouter } from 'next/navigation'
@@ -183,16 +184,38 @@ it('has one manual save button, named Save Now', async () => {
   expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
 })
 
-// A device opening a server draft for the first time has nothing local that could conflict.
-it('opens a server draft on a new device without a conflict', async () => {
+// Opening the editor pushed the unchanged draft back, bumping the server version, so another
+// device's next save, or a second push from React's dev double-mount, hit a conflict.
+it('sends nothing to the server when the opened draft matches it', async () => {
   const serverUpdatedAt = '2026-10-25T00:00:00.123456+00:00'
   vi.mocked(getObservationMeta).mockResolvedValue({ observationId: 'obs-1', updatedAt: serverUpdatedAt, lastUserAgent: 'another device' })
-  await openEditor({
-    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
-    notes: 'from the server', lat: null, lng: null, serverUpdatedAt, media: [], sightings: [],
-  })
-  await waitFor(() => expect(getObservationMeta).toHaveBeenCalled())
+  render(
+    <StrictMode>
+      <ObservationFormClient slot={slot} existingObservation={{
+        id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
+        notes: 'from the server', lat: 1.35, lng: 103.8, serverUpdatedAt, media: [], sightings: [],
+      }} />
+    </StrictMode>,
+  )
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)) })
+  expect(saveDraft).not.toHaveBeenCalled()
   expect(screen.queryByText('Use server version')).not.toBeInTheDocument()
+})
+
+// A change saved only on this device must still reach the server when the editor opens.
+it('pushes a draft with local changes once when the editor opens', async () => {
+  const serverUpdatedAt = '2026-10-25T00:00:00.123456+00:00'
+  const server: Parameters<typeof ObservationFormClient>[0]['existingObservation'] = {
+    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
+    notes: 'from the server', lat: 1.35, lng: 103.8, serverUpdatedAt, media: [], sightings: [],
+  }
+  await putDraft(slot.id, { observationId: 'obs-1', clientDraftId: 'obs-1', walkCompletion: 'COMPLETED', outcome: 'NOT_SIGHTED', notes: 'typed offline', lat: 1.35, lng: 103.8, sightings: [] }, serverUpdatedAt)
+  vi.mocked(getObservationMeta).mockResolvedValue({ observationId: 'obs-1', updatedAt: serverUpdatedAt, lastUserAgent: navigator.userAgent })
+  render(<StrictMode><ObservationFormClient slot={slot} existingObservation={server} /></StrictMode>)
+  await waitFor(() => expect(saveDraft).toHaveBeenCalled())
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(saveDraft).mock.calls[0][0].notes).toBe('typed offline')
 })
 
 // The bar must never say the server has the report when it rejected it.
@@ -277,7 +300,6 @@ it('holds automatic retries while the report is being submitted', async () => {
     id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
     notes: null, lat: 1.35, lng: 103.8, serverUpdatedAt: '2026-10-25T00:00:00Z', media: [], sightings: [],
   })
-  await waitFor(() => expect(saveDraft).toHaveBeenCalled())
   vi.mocked(saveDraft).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
   await within(bar()).findByText('Save failed. Retrying...')

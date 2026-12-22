@@ -397,6 +397,38 @@ describe('observation-actions', () => {
       }))
     })
 
+    // ─── GPS accuracy ────────────────────────────────────────────────────
+
+    it('stores the GPS accuracy a volunteer locked for a new sighting', async () => {
+      setupUser()
+      methods.single
+        .mockResolvedValueOnce({ data: { id: 'obs-1' }, error: null })
+        .mockResolvedValueOnce({ data: { id: 'sight-1' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, outcome: 'SIGHTED', sightings: [{ ...sightingInput, location_accuracy_m: 8 }] })
+
+      expect(methods.insert).toHaveBeenCalledWith(expect.objectContaining({ species: 'RBL', location_accuracy_m: 8 }))
+    })
+
+    // Typed or map-tapped locations carry no accuracy; a stale value would mislead.
+    it('clears the stored accuracy when an existing sighting has none', async () => {
+      setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({ data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, observationId: 'obs-1', outcome: 'SIGHTED', sightings: [{ ...sightingInput, id: 'existing-sight' }] })
+
+      expect(methods.update).toHaveBeenCalledWith(expect.objectContaining({ species: 'RBL', location_accuracy_m: null }))
+    })
+
+    it('stores the walk-location accuracy for a Not Sighted draft', async () => {
+      setupUser()
+      methods.single.mockResolvedValueOnce({ data: { id: 'obs-1' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, outcome: 'NOT_SIGHTED', lat: 1.35, lng: 103.8, locationAccuracyM: 12 })
+
+      expect(methods.insert).toHaveBeenCalledWith(expect.objectContaining({ lat: 1.35, location_accuracy_m: 12 }))
+    })
+
     // ─── species_other tests ────────────────────────────────────────────
 
     it('includes species_other when inserting a new OTHER sighting', async () => {

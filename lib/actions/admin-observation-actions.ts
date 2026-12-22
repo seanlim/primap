@@ -35,6 +35,7 @@ interface SightingInput {
   observed_at?: string
   lat: number
   lng: number
+  location_accuracy_m?: number | null
   notes?: string
 }
 
@@ -46,6 +47,7 @@ interface AdminUpdateObservationInput {
   notes?: string
   lat?: number
   lng?: number
+  locationAccuracyM?: number | null
   sightings?: SightingInput[]
 }
 
@@ -88,6 +90,7 @@ export async function adminGetObservation(observationId: string) {
     notes: data.notes,
     lat: data.lat,
     lng: data.lng,
+    locationAccuracyM: data.location_accuracy_m,
     status: data.status,
     sightings: data.sightings.map((s) => ({
       id: s.id,
@@ -97,6 +100,7 @@ export async function adminGetObservation(observationId: string) {
       observedAt: s.observed_at?.slice(0, 16) ?? null,
       lat: s.lat,
       lng: s.lng,
+      locationAccuracyM: s.location_accuracy_m,
       notes: s.notes,
       media: s.media as { id: string; file_path: string; file_name: string; media_type: string }[],
     })),
@@ -128,6 +132,7 @@ export async function adminUpdateObservation(
       notes: input.notes || null,
       lat: input.outcome === 'NOT_SIGHTED' ? (input.lat ?? null) : null,
       lng: input.outcome === 'NOT_SIGHTED' ? (input.lng ?? null) : null,
+      location_accuracy_m: input.outcome === 'NOT_SIGHTED' ? (input.locationAccuracyM ?? null) : null,
     })
     .eq('id', input.observationId)
 
@@ -181,6 +186,7 @@ export async function adminUpdateObservation(
             observed_at: s.observed_at || null,
             lat: s.lat,
             lng: s.lng,
+            location_accuracy_m: s.location_accuracy_m ?? null,
             notes: s.notes || null,
           })
           .eq('id', s.id)
@@ -197,6 +203,7 @@ export async function adminUpdateObservation(
             observed_at: s.observed_at || null,
             lat: s.lat,
             lng: s.lng,
+            location_accuracy_m: s.location_accuracy_m ?? null,
             notes: s.notes || null,
           })
 

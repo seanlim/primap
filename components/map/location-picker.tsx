@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { MapPin } from "lucide-react";
+import { Crosshair, MapPin } from "lucide-react";
 import OneMap, { SINGAPORE_LAT_LNG } from "../../lib/config/onemap";
 import { Map as LeafletMap } from "leaflet";
 import { type Axis, isOutsideSingapore, parseCoordinate, parseCoordinatePair } from "@/lib/utils/coordinates";
@@ -9,8 +9,28 @@ import { type Axis, isOutsideSingapore, parseCoordinate, parseCoordinatePair } f
 interface LocationPickerProps {
   lat?: number | null;
   lng?: number | null;
-  onLocationChange: (lat: number, lng: number) => void;
+  /** Accuracy in metres of the stored location's GPS fix; null when typed or map-tapped. */
+  accuracy?: number | null;
+  onLocationChange: (lat: number, lng: number, accuracy: number | null) => void;
   className?: string;
+}
+
+interface GpsFix {
+  lat: number;
+  lng: number;
+  accuracy: number;
+}
+
+const GPS_ERROR_MESSAGE: Record<number, string> = {
+  1: "Location permission is off. Allow location access for this site, or type the coordinates.",
+  2: "GPS signal lost. Still trying; move to open sky or type the coordinates.",
+  3: "GPS is taking a while. Keep waiting, refresh, or type the coordinates.",
+};
+
+function accuracyClass(metres: number) {
+  if (metres <= 10) return "text-green-700";
+  if (metres <= 30) return "text-amber-700";
+  return "text-red-600";
 }
 
 const PICKER_ZOOM = 18
@@ -30,6 +50,7 @@ function formatCoordinate(value: number | null | undefined) {
 export function LocationPicker({
   lat,
   lng,
+  accuracy = null,
   onLocationChange,
   className = "w-full h-48 rounded-xl overflow-hidden",
 }: LocationPickerProps) {
@@ -40,6 +61,53 @@ export function LocationPicker({
   );
 
   const hasCoords = lat != null && lng != null;
+  const watchIdRef = useRef<number | null>(null);
+  const [watching, setWatching] = useState(false);
+  const [fix, setFix] = useState<GpsFix | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
+  const stopWatching = () => {
+    if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+    watchIdRef.current = null;
+    setWatching(false);
+    setFix(null);
+  };
+
+  const startWatching = () => {
+    if (!navigator.geolocation) {
+      setGpsError("This device cannot provide a GPS location. Type the coordinates instead.");
+      return;
+    }
+    stopWatching();
+    setGpsError(null);
+    setWatching(true);
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        setGpsError(null);
+        setFix({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        });
+      },
+      (error) => {
+        setGpsError(GPS_ERROR_MESSAGE[error.code] ?? error.message);
+        if (error.code === 1) stopWatching();
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
+    );
+  };
+
+  const lockFix = () => {
+    if (!fix) return;
+    onLocationChange(fix.lat, fix.lng, fix.accuracy);
+    stopWatching();
+  };
+
+  const setManualLocation = (nextLat: number, nextLng: number) => {
+    if (watchIdRef.current !== null) stopWatching();
+    onLocationChange(nextLat, nextLng, null);
+  };
   const [text, setText] = useState<Record<Axis, string>>(() => ({
     lat: formatCoordinate(lat),
     lng: formatCoordinate(lng),
@@ -58,7 +126,7 @@ export function LocationPicker({
     setText(next);
     const nextLat = parseCoordinate(next.lat, "lat");
     const nextLng = parseCoordinate(next.lng, "lng");
-    if (nextLat !== null && nextLng !== null) onLocationChange(nextLat, nextLng);
+    if (nextLat !== null && nextLng !== null) setManualLocation(nextLat, nextLng);
   };
 
   const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
@@ -84,24 +152,18 @@ export function LocationPicker({
     };
   }, []);
 
-  // Auto-center on user geolocation if no lat/lng props set
+  // GPS works without a network, so a missing location starts a watch even offline.
   useEffect(() => {
-    if (!online || hasCoords || !navigator.geolocation) return;
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const userLat = position.coords.latitude;
-        const userLng = position.coords.longitude;
-        mapRef.current?.flyTo([userLat, userLng], PICKER_ZOOM);
-        onLocationChange(userLat, userLng);
-      },
-      () => {
-        // Geolocation denied/unavailable — stay at SINGAPORE_LAT_LNG
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    );
+    if (!hasCoords) startWatching();
+    return () => {
+      if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, hasCoords]);
+  }, []);
+
+  useEffect(() => {
+    if (fix) mapRef.current?.flyTo([fix.lat, fix.lng], PICKER_ZOOM);
+  }, [fix]);
 
   useEffect(() => {
     if (hasCoords) {
@@ -109,6 +171,9 @@ export function LocationPicker({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lat, lng]);
+
+  const pinPosition: [number, number] | null =
+    watching && fix ? [fix.lat, fix.lng] : hasCoords ? [lat, lng] : null;
 
   const coordinateField = (axis: Axis, label: string, placeholder: string) => {
     const invalid = text[axis].trim() !== "" && parseCoordinate(text[axis], axis) === null;
@@ -141,11 +206,9 @@ export function LocationPicker({
           ref={mapRef}
           heightPx={192}
           initialCenter={hasCoords ? [lat, lng] : SINGAPORE_LAT_LNG}
-          points={[
-            { position: hasCoords ? [lat, lng] : SINGAPORE_LAT_LNG },
-          ]}
+          points={pinPosition ? [{ position: pinPosition }] : []}
           onClick={(coordinates) => {
-            onLocationChange(coordinates[0], coordinates[1]);
+            setManualLocation(coordinates[0], coordinates[1]);
           }}
         />
       ) : (
@@ -160,6 +223,41 @@ export function LocationPicker({
         {coordinateField("lat", "Latitude", "e.g. 1.35252")}
         {coordinateField("lng", "Longitude", "e.g. 103.82039")}
       </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-gray-500" aria-live="polite">
+          {watching ? (
+            fix ? (
+              <>GPS accuracy <span className={`font-semibold ${accuracyClass(fix.accuracy)}`}>±{Math.round(fix.accuracy)} m</span></>
+            ) : (
+              "Waiting for GPS…"
+            )
+          ) : hasCoords && accuracy != null ? (
+            <>Locked at <span className={`font-semibold ${accuracyClass(accuracy)}`}>±{Math.round(accuracy)} m</span></>
+          ) : hasCoords ? (
+            "Entered manually"
+          ) : null}
+        </p>
+        {watching ? (
+          <button
+            type="button"
+            onClick={lockFix}
+            disabled={!fix}
+            className="shrink-0 rounded-lg bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+          >
+            Lock location
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={startWatching}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-50"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            Refresh GPS
+          </button>
+        )}
+      </div>
+      {gpsError && <p className="text-xs text-red-500">{gpsError}</p>}
       {showOutsideWarning && (
         <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg">
           This point is outside Singapore. Check that latitude and longitude are not swapped.

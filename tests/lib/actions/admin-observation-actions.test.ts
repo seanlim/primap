@@ -600,6 +600,33 @@ describe('admin-observation-actions', () => {
       mockAdminSupabase.from.mockReturnValue(adminMethods)
     })
 
+    // An admin moving a pin must not keep the volunteer's old GPS accuracy.
+    it('writes the sighting location accuracy the admin form sends', async () => {
+      setupAdmin()
+      adminMethods.single.mockResolvedValueOnce({ data: { id: 'obs-1' }, error: null })
+      setupUpdateFromMock({
+        3: { select: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ data: [{ id: 'sight-1' }] }) }) },
+      })
+
+      await adminUpdateObservation({
+        ...baseUpdateInput,
+        outcome: 'SIGHTED',
+        sightings: [{ ...sightingInput, id: 'sight-1', location_accuracy_m: null }],
+      })
+
+      expect(adminMethods.update).toHaveBeenCalledWith(expect.objectContaining({ species: 'RBL', location_accuracy_m: null }))
+      mockAdminSupabase.from.mockReturnValue(adminMethods)
+    })
+
+    it('writes the walk-location accuracy for a Not Sighted report', async () => {
+      setupAdmin()
+      adminMethods.single.mockResolvedValueOnce({ data: { id: 'obs-1' }, error: null })
+
+      await adminUpdateObservation({ ...baseUpdateInput, locationAccuracyM: 9 })
+
+      expect(adminMethods.update).toHaveBeenCalledWith(expect.objectContaining({ lat: 1.35, location_accuracy_m: 9 }))
+    })
+
     it('removes sightings no longer in the form and cleans up media', async () => {
       setupAdmin()
       adminMethods.single.mockResolvedValueOnce({

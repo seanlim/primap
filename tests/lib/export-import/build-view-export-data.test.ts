@@ -158,4 +158,17 @@ describe('buildViewExportData', () => {
     expect(result.sightingRows[0]).toMatchObject({ species: 'OTHER', speciesOther: 'Silvered langur' })
   })
 
+  // Researchers filter out low-confidence fixes; typed locations have no accuracy.
+  it('exports the GPS accuracy of locked locations and leaves typed ones blank', () => {
+    const result = buildViewExportData(makeTableData({
+      observations: [{ id: 'o1', slot_id: 'w1', location_accuracy_m: 12 }],
+      sightings: [
+        { id: 's1', observation_id: 'o1', species: 'RBL', location_accuracy_m: 6.5 },
+        { id: 's2', observation_id: 'o1', species: 'LTM', location_accuracy_m: null },
+      ],
+    }))
+    expect(result.observationRows[0]).toMatchObject({ observationAccuracyM: 12 })
+    expect(result.sightingRows.map(row => row.sightingAccuracyM)).toEqual([6.5, ''])
+  })
+
 })

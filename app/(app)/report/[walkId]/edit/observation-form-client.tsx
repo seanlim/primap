@@ -38,6 +38,7 @@ interface Props {
     notes: string | null
     lat: number | null
     lng: number | null
+    locationAccuracyM?: number | null
     serverUpdatedAt: string
     sightings: {
       id: string
@@ -47,6 +48,7 @@ interface Props {
       observedAt: string | null
       lat: number
       lng: number
+      locationAccuracyM?: number | null
       notes: string | null
       media: MediaItem[]
     }[]
@@ -78,6 +80,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const [notes, setNotes] = useState(existingObservation?.notes ?? '')
   const [lat, setLat] = useState<number | null>(existingObservation?.lat ?? null)
   const [lng, setLng] = useState<number | null>(existingObservation?.lng ?? null)
+  const [locationAccuracyM, setLocationAccuracyM] = useState<number | null>(existingObservation?.locationAccuracyM ?? null)
   const [observationId, setObservationId] = useState<string | undefined>(existingObservation?.id)
   const [clientDraftId, setClientDraftId] = useState(() => existingObservation?.id || crypto.randomUUID())
   const [sightings, setSightings] = useState<SightingForm[]>(
@@ -90,6 +93,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       observedAt: s.observedAt || '',
       lat: fromStoredCoordinate(s.lat),
       lng: fromStoredCoordinate(s.lng),
+      locationAccuracyM: s.locationAccuracyM ?? null,
       notes: s.notes || '',
       media: s.media || [],
     })) ?? []
@@ -160,8 +164,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }
 
   // Ref that always holds current form state
-  const formStateRef = useRef({ walkCompletion, completionComment, notes, lat, lng, observationId, clientDraftId, sightings })
-  formStateRef.current = { walkCompletion, completionComment, notes, lat, lng, observationId, clientDraftId, sightings }
+  const formStateRef = useRef({ walkCompletion, completionComment, notes, lat, lng, locationAccuracyM, observationId, clientDraftId, sightings })
+  formStateRef.current = { walkCompletion, completionComment, notes, lat, lng, locationAccuracyM, observationId, clientDraftId, sightings }
 
   // --- DIRTY STATE TRACKING (two-tier) ---
   const lastLocalSnapshotRef = useRef<string>('')
@@ -174,8 +178,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       n: state.notes,
       la: state.lat,
       ln: state.lng,
+      a: state.locationAccuracyM,
       s: state.sightings.map(s => ({
-        sp: s.species, so: s.speciesOther, c: s.count, o: s.observedAt, la: s.lat, ln: s.lng, n: s.notes,
+        sp: s.species, so: s.speciesOther, c: s.count, o: s.observedAt, la: s.lat, ln: s.lng, a: s.locationAccuracyM, n: s.notes,
       })),
     })
   }, [])
@@ -215,6 +220,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         setNotes(data.notes ?? '')
         setLat(data.lat ?? null)
         setLng(data.lng ?? null)
+        setLocationAccuracyM(data.locationAccuracyM ?? null)
         setObservationId(data.observationId)
         if (data.observationId) setClientDraftId(data.observationId)
         // Merge media from server props (media can't be stored in IndexedDB)
@@ -237,6 +243,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           notes: existingObservation.notes ?? undefined,
           lat: existingObservation.lat ?? undefined,
           lng: existingObservation.lng ?? undefined,
+          locationAccuracyM: existingObservation.locationAccuracyM ?? undefined,
           sightings: existingObservation.sightings.map(s => ({
             id: s.id,
             clientTempId: s.id,
@@ -246,6 +253,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             observedAt: s.observedAt || '',
             lat: fromStoredCoordinate(s.lat),
             lng: fromStoredCoordinate(s.lng),
+      locationAccuracyM: s.locationAccuracyM ?? null,
             notes: s.notes || '',
             media: s.media || [],
           })),
@@ -316,6 +324,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: draft.data.notes,
       lat: draft.data.lat,
       lng: draft.data.lng,
+      locationAccuracyM: draft.data.locationAccuracyM,
       sightings: draftSightings.map(s => ({
         id: s.id,
         species: s.species as 'RBL' | 'LTM' | 'DUSKY' | 'OTHER',
@@ -324,6 +333,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         observed_at: s.observedAt || undefined,
         lat: s.lat ?? MISSING_COORDINATE,
         lng: s.lng ?? MISSING_COORDINATE,
+        location_accuracy_m: s.locationAccuracyM ?? null,
         notes: s.notes || undefined,
       })),
       userAgent: navigator.userAgent,
@@ -438,6 +448,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         notes: fs.notes || undefined,
         lat: fs.lat ?? undefined,
         lng: fs.lng ?? undefined,
+        locationAccuracyM: fs.locationAccuracyM ?? undefined,
         sightings: filteredSightings,
       }, existingDraft?.serverUpdatedAt ?? null)
 
@@ -531,6 +542,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         observedAt: s.observedAt || '',
         lat: fromStoredCoordinate(s.lat),
         lng: fromStoredCoordinate(s.lng),
+      locationAccuracyM: s.locationAccuracyM ?? null,
         notes: s.notes || '',
         media: s.media || [],
       }))
@@ -543,6 +555,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         notes: serverData.notes ?? undefined,
         lat: serverData.lat ?? undefined,
         lng: serverData.lng ?? undefined,
+        locationAccuracyM: serverData.locationAccuracyM ?? undefined,
         sightings: serverSightings,
       }, serverData.serverUpdatedAt)
 
@@ -551,6 +564,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       setNotes(serverData.notes ?? '')
       setLat(serverData.lat ?? null)
       setLng(serverData.lng ?? null)
+      setLocationAccuracyM(serverData.locationAccuracyM ?? null)
       setObservationId(serverData.id)
       setSightings(serverSightings)
       setObservationMedia(serverData.media)
@@ -690,6 +704,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       observedAt: currentTime,
       lat: null,
       lng: null,
+      locationAccuracyM: null,
       notes: '',
       media: [],
     }])
@@ -732,6 +747,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       observed_at: s.observedAt || undefined,
       lat: s.lat ?? MISSING_COORDINATE,
       lng: s.lng ?? MISSING_COORDINATE,
+      location_accuracy_m: s.locationAccuracyM ?? null,
       notes: s.notes || undefined,
     }))
   }
@@ -748,6 +764,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: sightings.filter(s => s.species),
     }
   }
@@ -820,6 +837,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: validSightings,
       userAgent: navigator.userAgent,
       expectedUpdatedAt: cachedServerUpdatedAt ?? undefined,
@@ -933,6 +951,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: validSightings,
       userAgent: navigator.userAgent,
       expectedUpdatedAt: draftForSubmit?.serverUpdatedAt ?? undefined,
@@ -1167,9 +1186,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                   <LocationPicker
                     lat={sighting.lat}
                     lng={sighting.lng}
-                    onLocationChange={(newLat, newLng) => {
+                    accuracy={sighting.locationAccuracyM}
+                    onLocationChange={(newLat, newLng, accuracy) => {
                       updateSighting(index, 'lat', newLat)
                       updateSighting(index, 'lng', newLng)
+                      updateSighting(index, 'locationAccuracyM', accuracy)
                     }}
                   />
                   {(sighting.lat == null || sighting.lng == null) && (
@@ -1242,9 +1263,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           <LocationPicker
             lat={lat}
             lng={lng}
-            onLocationChange={(newLat, newLng) => {
+            accuracy={locationAccuracyM}
+            onLocationChange={(newLat, newLng, accuracy) => {
               setLat(newLat)
               setLng(newLng)
+              setLocationAccuracyM(accuracy)
               triggerDebouncedSave()
             }}
           />
@@ -1268,6 +1291,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
               if (!lat && !lng) {
                 setLat(exifLat)
                 setLng(exifLng)
+                setLocationAccuracyM(null)
                 triggerDebouncedSave()
               }
             }}

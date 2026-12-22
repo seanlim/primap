@@ -1,12 +1,27 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { afterEach, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
+import { afterEach, beforeEach, it, expect, vi } from 'vitest'
 import { LocationPicker } from '@/components/map/location-picker'
 
+const mapProps = vi.hoisted(() => ({ points: [] as unknown[] }))
 vi.mock('@/lib/config/onemap', () => ({
-  default: () => null,
+  default: (props: { points: unknown[] }) => { mapProps.points = props.points; return null },
   SINGAPORE_LAT_LNG: [1.3521, 103.8198],
 }))
 
+type Fix = { coords: { latitude: number; longitude: number; accuracy: number } }
+let emitFix: (fix: Fix) => void = () => {}
+let emitError: (error: { code: number; message: string }) => void = () => {}
+const clearWatch = vi.fn()
+const watchPosition = vi.fn((success: (fix: Fix) => void, failure: (e: { code: number; message: string }) => void) => {
+  emitFix = success
+  emitError = failure
+  return 7
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition, clearWatch } })
+})
 afterEach(() => cleanup())
 
 function renderPicker(props: { lat?: number | null; lng?: number | null } = {}) {
@@ -20,7 +35,7 @@ it('reports a location typed into the latitude and longitude fields', () => {
   const { onLocationChange } = renderPicker()
   fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '1.35252' } })
   fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '103.82039' } })
-  expect(onLocationChange).toHaveBeenLastCalledWith(1.35252, 103.82039)
+  expect(onLocationChange).toHaveBeenLastCalledWith(1.35252, 103.82039, null)
 })
 
 it('splits a pasted "lat, lng" pair across both fields', () => {
@@ -29,7 +44,7 @@ it('splits a pasted "lat, lng" pair across both fields', () => {
   fireEvent.paste(lat, { clipboardData: { getData: () => '1.35252, 103.82039' } })
   expect(lat).toHaveValue('1.35252')
   expect(screen.getByLabelText('Longitude')).toHaveValue('103.82039')
-  expect(onLocationChange).toHaveBeenLastCalledWith(1.35252, 103.82039)
+  expect(onLocationChange).toHaveBeenLastCalledWith(1.35252, 103.82039, null)
 })
 
 it('does not report an out-of-range value and says why', () => {
@@ -44,7 +59,7 @@ it('warns about a point outside Singapore without blocking it', () => {
   const { onLocationChange } = renderPicker()
   fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '13.5' } })
   fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '103.8' } })
-  expect(onLocationChange).toHaveBeenLastCalledWith(13.5, 103.8)
+  expect(onLocationChange).toHaveBeenLastCalledWith(13.5, 103.8, null)
   expect(screen.getByText(/outside Singapore/)).toBeInTheDocument()
 })
 
@@ -53,4 +68,51 @@ it('shows a location set elsewhere, such as a map tap, in the fields', () => {
   view.rerender(<LocationPicker lat={1.36} lng={103.83} onLocationChange={onLocationChange} />)
   expect(screen.getByLabelText('Latitude')).toHaveValue('1.36')
   expect(screen.getByLabelText('Longitude')).toHaveValue('103.83')
+})
+
+// A first fix is often off by tens of metres; volunteers wait for a good one.
+it('shows the live GPS accuracy and only records the location once locked', () => {
+  const { onLocationChange } = renderPicker()
+  act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 42 } }))
+  act(() => emitFix({ coords: { latitude: 1.3601, longitude: 103.8102, accuracy: 7.6 } }))
+  expect(screen.getByText('±8 m')).toBeInTheDocument()
+  expect(onLocationChange).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
+  expect(onLocationChange).toHaveBeenCalledWith(1.3601, 103.8102, 7.6)
+  expect(clearWatch).toHaveBeenCalledWith(7)
+})
+
+it('refreshes a locked location without replacing it until the new fix is locked', () => {
+  const { onLocationChange } = renderPicker({ lat: 1.35, lng: 103.8 })
+  expect(watchPosition).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh GPS' }))
+  act(() => emitFix({ coords: { latitude: 1.37, longitude: 103.79, accuracy: 5 } }))
+  expect(onLocationChange).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
+  expect(onLocationChange).toHaveBeenCalledWith(1.37, 103.79, 5)
+})
+
+it('says so when location permission is denied', () => {
+  renderPicker()
+  act(() => emitError({ code: 1, message: 'User denied Geolocation' }))
+  expect(screen.getByText(/Location permission is off/)).toBeInTheDocument()
+})
+
+// A pin at the default map centre looked like a real fix.
+it('draws no pin until there is a location or a GPS fix', () => {
+  renderPicker()
+  expect(mapProps.points).toEqual([])
+  act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 9 } }))
+  expect(mapProps.points).toEqual([{ position: [1.36, 103.81] }])
+})
+
+// iOS reports POSITION_UNAVAILABLE while the signal drops for a moment.
+it('keeps waiting for a fix after a transient GPS error', () => {
+  const { onLocationChange } = renderPicker()
+  act(() => emitError({ code: 2, message: 'Position unavailable' }))
+  expect(clearWatch).not.toHaveBeenCalled()
+  act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 9 } }))
+  expect(screen.queryByText(/GPS position unavailable/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
+  expect(onLocationChange).toHaveBeenCalledWith(1.36, 103.81, 9)
 })

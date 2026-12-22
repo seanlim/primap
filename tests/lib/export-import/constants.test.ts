@@ -110,6 +110,11 @@ describe('constants', () => {
       expect(cols).toContain('exif_datetime')
     })
 
+    it('observations and sightings export their GPS accuracy', () => {
+      expect(TABLE_COLUMNS.observations).toContain('location_accuracy_m')
+      expect(TABLE_COLUMNS.sightings).toContain('location_accuracy_m')
+    })
+
     it('sightings columns include species and count', () => {
       const cols = TABLE_COLUMNS.sightings
       expect(cols).toContain('observation_id')

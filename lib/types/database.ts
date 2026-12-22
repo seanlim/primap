@@ -299,6 +299,7 @@ export type Database = {
           last_user_agent: string | null
           lat: number | null
           lng: number | null
+          location_accuracy_m: number | null
           notes: string | null
           outcome: Database["public"]["Enums"]["observation_outcome"]
           slot_id: string
@@ -316,6 +317,7 @@ export type Database = {
           last_user_agent?: string | null
           lat?: number | null
           lng?: number | null
+          location_accuracy_m?: number | null
           notes?: string | null
           outcome?: Database["public"]["Enums"]["observation_outcome"]
           slot_id: string
@@ -333,6 +335,7 @@ export type Database = {
           last_user_agent?: string | null
           lat?: number | null
           lng?: number | null
+          location_accuracy_m?: number | null
           notes?: string | null
           outcome?: Database["public"]["Enums"]["observation_outcome"]
           slot_id?: string
@@ -473,6 +476,7 @@ export type Database = {
           id: string
           lat: number
           lng: number
+          location_accuracy_m: number | null
           notes: string | null
           observation_id: string
           observed_at: string | null
@@ -485,6 +489,7 @@ export type Database = {
           id?: string
           lat: number
           lng: number
+          location_accuracy_m?: number | null
           notes?: string | null
           observation_id: string
           observed_at?: string | null
@@ -497,6 +502,7 @@ export type Database = {
           id?: string
           lat?: number
           lng?: number
+          location_accuracy_m?: number | null
           notes?: string | null
           observation_id?: string
           observed_at?: string | null

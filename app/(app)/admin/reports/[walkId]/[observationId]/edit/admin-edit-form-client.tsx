@@ -18,6 +18,7 @@ interface SightingData {
   observedAt: string | null
   lat: number
   lng: number
+  locationAccuracyM: number | null
   notes: string | null
   media: MediaItem[]
 }
@@ -31,6 +32,7 @@ interface ObservationData {
   notes: string | null
   lat: number | null
   lng: number | null
+  locationAccuracyM: number | null
   status: string
   sightings: SightingData[]
   media: MediaItem[]
@@ -45,6 +47,7 @@ interface SightingForm {
   observedAt: string
   lat: number | null
   lng: number | null
+  locationAccuracyM: number | null
   notes: string
   media: MediaItem[]
 }
@@ -81,6 +84,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
   const [notes, setNotes] = useState(observation.notes ?? '')
   const [lat, setLat] = useState<number | null>(observation.lat ?? null)
   const [lng, setLng] = useState<number | null>(observation.lng ?? null)
+  const [locationAccuracyM, setLocationAccuracyM] = useState<number | null>(observation.locationAccuracyM ?? null)
   const [sightings, setSightings] = useState<SightingForm[]>(
     observation.sightings.map(s => ({
       id: s.id,
@@ -91,6 +95,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       observedAt: s.observedAt || '',
       lat: s.lat,
       lng: s.lng,
+      locationAccuracyM: s.locationAccuracyM ?? null,
       notes: s.notes || '',
       media: s.media || [],
     }))
@@ -110,6 +115,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       observedAt: '',
       lat: null,
       lng: null,
+      locationAccuracyM: null,
       notes: '',
       media: [],
     }])
@@ -165,6 +171,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       notes: notes || undefined,
       lat: lat ?? undefined,
       lng: lng ?? undefined,
+      locationAccuracyM: locationAccuracyM ?? undefined,
       sightings: validSightings.map(s => ({
         id: s.id,
         species: s.species as 'RBL' | 'LTM' | 'DUSKY' | 'OTHER',
@@ -173,6 +180,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
         observed_at: s.observedAt || undefined,
         lat: s.lat || 0,
         lng: s.lng || 0,
+        location_accuracy_m: s.locationAccuracyM ?? null,
         notes: s.notes || undefined,
       })),
     })
@@ -322,9 +330,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
                   <LocationPicker
                     lat={sighting.lat}
                     lng={sighting.lng}
-                    onLocationChange={(newLat, newLng) => {
+                    accuracy={sighting.locationAccuracyM}
+                    onLocationChange={(newLat, newLng, accuracy) => {
                       updateSighting(index, 'lat', newLat)
                       updateSighting(index, 'lng', newLng)
+                      updateSighting(index, 'locationAccuracyM', accuracy)
                     }}
                   />
                 </div>
@@ -384,9 +394,11 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
           <LocationPicker
             lat={lat}
             lng={lng}
-            onLocationChange={(newLat, newLng) => {
+            accuracy={locationAccuracyM}
+            onLocationChange={(newLat, newLng, accuracy) => {
               setLat(newLat)
               setLng(newLng)
+              setLocationAccuracyM(accuracy)
             }}
           />
         </div>

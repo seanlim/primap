@@ -56,6 +56,7 @@ beforeAll(async () => {
     '20260409042744_add_incident_media_support.sql',
     '20260413091457_add_completion_comment_to_observations.sql',
     '20260719122751_change_observation_schema.sql',
+    '20261222100000_add_location_accuracy.sql',
   ]) await db.exec(readFileSync(resolve('supabase/migrations', file), 'utf8'))
   await db.exec(`INSERT INTO auth.users VALUES ('${user}');
     INSERT INTO public.profiles (id, email) VALUES ('${user}', 'volunteer@example.test');

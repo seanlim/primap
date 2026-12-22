@@ -95,6 +95,7 @@ interface TestSighting {
   observedAt: string | null
   lat: number
   lng: number
+  locationAccuracyM: number | null
   notes: string | null
   media: MediaItem[]
 }
@@ -108,6 +109,7 @@ interface TestObservation {
   notes: string | null
   lat: number | null
   lng: number | null
+  locationAccuracyM: number | null
   status: string
   sightings: TestSighting[]
   media: MediaItem[]
@@ -122,6 +124,7 @@ const sightedObservation: TestObservation = {
   notes: 'Saw primates',
   lat: null,
   lng: null,
+  locationAccuracyM: null,
   status: 'SUBMITTED',
   sightings: [
     {
@@ -132,6 +135,7 @@ const sightedObservation: TestObservation = {
       observedAt: '2026-04-01T08:30',
       lat: 1.36,
       lng: 103.83,
+      locationAccuracyM: 6,
       notes: 'Near trail',
       media: [{ id: 'm1', file_path: 'p.jpg', file_name: 'p.jpg', media_type: 'PHOTO' }],
     },
@@ -148,6 +152,7 @@ const notSightedObservation: TestObservation = {
   notes: 'No primates today',
   lat: 1.35,
   lng: 103.82,
+  locationAccuracyM: null,
   status: 'SUBMITTED',
   sightings: [],
   media: [{ id: 'm2', file_path: 'q.jpg', file_name: 'q.jpg', media_type: 'PHOTO' }],
@@ -351,6 +356,7 @@ describe('AdminEditFormClient', () => {
             observedAt: null,
             lat: 1.36,
             lng: 103.83,
+            locationAccuracyM: null,
             notes: null,
             media: [],
           },
@@ -376,6 +382,7 @@ describe('AdminEditFormClient', () => {
             observedAt: null,
             lat: 0,
             lng: 0,
+            locationAccuracyM: null,
             notes: null,
             media: [],
           },
@@ -416,6 +423,7 @@ describe('AdminEditFormClient', () => {
             observedAt: null,
             lat: 0,
             lng: 0,
+            locationAccuracyM: null,
             notes: null,
             media: [],
           },

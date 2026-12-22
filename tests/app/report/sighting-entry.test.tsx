@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { useRouter } from 'next/navigation'
 import { ObservationFormClient } from '@/app/(app)/report/[walkId]/edit/observation-form-client'
@@ -17,7 +17,11 @@ vi.mock('@/lib/offline/db', () => ({
   clearSyncStateForWalk: vi.fn(), getMediaByClientParent: vi.fn(async () => []), updateMediaResolvedParentId: vi.fn(),
 }))
 vi.mock('@/lib/offline/sync-engine', () => ({ processOutbox: vi.fn() }))
-vi.mock('@/components/map/location-picker', () => ({ LocationPicker: () => null }))
+vi.mock('@/components/map/location-picker', () => ({
+  LocationPicker: ({ onLocationChange }: { onLocationChange: (lat: number, lng: number, accuracy: number | null) => void }) => (
+    <button type="button" onClick={() => onLocationChange(1.36, 103.81, 6)}>Stub GPS lock</button>
+  ),
+}))
 vi.mock('@/components/report/media-uploader', () => ({ MediaUploader: () => null }))
 
 beforeEach(() => {
@@ -87,4 +91,20 @@ it('names the sighting without a location when submit is blocked', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
   expect(await screen.findByText('Sighting #2 (Long-tailed Macaque) needs a GPS location.')).toBeInTheDocument()
   expect(submitObservation).not.toHaveBeenCalled()
+})
+
+it('saves the accuracy of a locked GPS fix with the sighting', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  const card = document.querySelector('[id^="sighting-"]') as HTMLElement
+  fireEvent.click(within(card).getByRole('button', { name: 'Stub GPS lock' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  await waitFor(() => expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0].sightings?.[0]).toMatchObject({ lat: 1.36, lng: 103.81, location_accuracy_m: 6 }))
+})
+
+it('saves the accuracy of a locked walk location for a Not Sighted report', async () => {
+  await openEditor()
+  fireEvent.click(screen.getByRole('button', { name: 'Stub GPS lock' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  await waitFor(() => expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0]).toMatchObject({ lat: 1.36, lng: 103.81, locationAccuracyM: 6 }))
 })

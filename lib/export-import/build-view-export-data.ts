@@ -49,6 +49,7 @@ export interface ObservationViewRow {
   completionComment: string
   observationLat: number | ''
   observationLng: number | ''
+  observationAccuracyM: number | ''
   notes: string
   submittedAt: string
   sightingCount: number
@@ -67,6 +68,7 @@ export interface SightingViewRow {
   count: number | ''
   sightingLat: number | ''
   sightingLng: number | ''
+  sightingAccuracyM: number | ''
   observedAt: string
   sightingNotes: string
   observationOutcome: string
@@ -352,6 +354,7 @@ export function buildViewExportData(tableData: RawTableData): ViewExportData {
       completionComment: asString(observation.completion_comment),
       observationLat: asNumber(observation.lat),
       observationLng: asNumber(observation.lng),
+      observationAccuracyM: asNumber(observation.location_accuracy_m),
       notes: asString(observation.notes),
       submittedAt: asString(observation.submitted_at),
       sightingCount: sightings.length,
@@ -383,6 +386,7 @@ export function buildViewExportData(tableData: RawTableData): ViewExportData {
       count: asNumber(sighting.count),
       sightingLat: asNumber(sighting.lat),
       sightingLng: asNumber(sighting.lng),
+      sightingAccuracyM: asNumber(sighting.location_accuracy_m),
       observedAt: asString(sighting.observed_at),
       sightingNotes: asString(sighting.notes),
       observationOutcome: asString(observation?.outcome),

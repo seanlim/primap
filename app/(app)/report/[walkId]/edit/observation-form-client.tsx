@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Loader2, ChevronDown, ChevronRight } from 'lucide-react'
-import { formatDate, formatTime_HH_MM } from '@/lib/utils/format-date'
+import { formatDate, formatTime_HH_MM, wallClockTime } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
 import { TimeInput } from '@/components/report/time-input'
@@ -21,7 +21,7 @@ import { getDraft, putDraft, deleteDraft, clearSyncStateForWalk, getMediaByClien
 import { processOutbox } from '@/lib/offline/sync-engine'
 import { type SightingForm } from '@/lib/types/observation'
 import { DEFAULT_MAX_MEDIA_PER_REPORT } from '@/lib/constants/settings'
-import { MISSING_COORDINATE, fromStoredCoordinate } from '@/lib/utils/coordinates'
+import { MISSING_COORDINATE, fromStoredCoordinate, formatCoordinatePair } from '@/lib/utils/coordinates'
 
 interface Props {
   slot: {
@@ -74,11 +74,6 @@ const SPECIES_OPTIONS = [
   { value: 'OTHER', label: 'Other (specify)' },
 ]
 
-function speciesLabel(sighting: SightingForm) {
-  if (sighting.species === 'OTHER') return sighting.speciesOther.trim() || 'Other'
-  return SPECIES_OPTIONS.find(o => o.value === sighting.species)?.label ?? sighting.species
-}
-
 const subscribeNothing = () => () => {}
 
 const SAVE_RETRY_BASE_MS = 2_000
@@ -112,11 +107,11 @@ function isTextEntry(target: EventTarget) {
 }
 
 function formatCoordinates(lat: number | null, lng: number | null) {
-  return lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'not set'
+  return lat !== null && lng !== null ? formatCoordinatePair(lat, lng) : 'not set'
 }
 
 function photoChangeLines(sighting: SightingForm, photo: PhotoDetails) {
-  const oldTime = sighting.observedAt.slice(11, 16) || 'not set'
+  const oldTime = wallClockTime(sighting.observedAt) || 'not set'
   const oldLocation = formatCoordinates(sighting.lat, sighting.lng)
   return [
     photo.time
@@ -133,9 +128,9 @@ function sightingSummary(sighting: SightingForm) {
     ? `GPS ±${Math.round(sighting.locationAccuracyM)} m`
     : sighting.lat !== null && sighting.lng !== null ? 'GPS set' : 'No GPS'
   return [
-    sighting.species ? speciesLabel(sighting) : 'No species',
+    getSpeciesDisplayName(sighting.species, sighting.speciesOther) ?? 'No species',
     sighting.count.trim() && `Count ${sighting.count.trim()}`,
-    sighting.observedAt.slice(11, 16),
+    wallClockTime(sighting.observedAt),
     location,
     sighting.media.length > 0 && `${sighting.media.length} photo${sighting.media.length === 1 ? '' : 's'}`,
   ].filter(Boolean).join(' · ')
@@ -783,7 +778,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const addSighting = () => {
     const now = new Date()
     const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    const previousTime = sightings.at(-1)?.observedAt.slice(11, 16)
+    const lastSighting = sightings.at(-1)
+    const previousTime = lastSighting && wallClockTime(lastSighting.observedAt)
     const clientTempId = crypto.randomUUID()
     setJustAddedId(clientTempId)
     setExpandedId(clientTempId)
@@ -1045,7 +1041,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const blockedIndex = sightings.findIndex(s => sightingProblem(s) !== null)
     if (blockedIndex >= 0) {
       const blocked = sightings[blockedIndex]
-      setError(`Sighting #${blockedIndex + 1} (${speciesLabel(blocked)}) needs ${sightingProblem(blocked)}.`)
+      setError(`Sighting #${blockedIndex + 1} (${getSpeciesDisplayName(blocked.species, blocked.speciesOther)}) needs ${sightingProblem(blocked)}.`)
       setExpandedId(blocked.clientTempId)
       document.getElementById(`sighting-${blocked.clientTempId}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       setShowSubmitDialog(false)
@@ -1341,7 +1337,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                         <label htmlFor={`time-${sighting.clientTempId}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
                         <TimeInput
                           id={`time-${sighting.clientTempId}`}
-                          value={sighting.observedAt.slice(11, 16)}
+                          value={wallClockTime(sighting.observedAt)}
                           onChange={(time) => {
                             updateSighting(index, 'observedAt', onWalkDate(time))
                           }}
@@ -1539,7 +1535,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         title="Use photo details?"
         message={pendingPhoto && pendingPhotoSighting ? (
           <>
-            <span className="block">Sighting #{pendingPhoto.index + 1} ({speciesLabel(pendingPhotoSighting)}) will change:</span>
+            <span className="block">Sighting #{pendingPhoto.index + 1} ({getSpeciesDisplayName(pendingPhotoSighting.species, pendingPhotoSighting.speciesOther) ?? 'no species'}) will change:</span>
             {photoChangeLines(pendingPhotoSighting, pendingPhoto.details).map(line => (
               <span key={line} className="block mt-1 font-medium text-gray-700">{line}</span>
             ))}

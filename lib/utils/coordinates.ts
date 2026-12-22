@@ -32,3 +32,8 @@ export function isOutsideSingapore(lat: number, lng: number): boolean {
   const b = SINGAPORE_BOUNDS
   return lat < b.minLat || lat > b.maxLat || lng < b.minLng || lng > b.maxLng
 }
+
+/** A coordinate pair as shown to volunteers, to 5 decimal places (about 1 m). */
+export function formatCoordinatePair(lat: number, lng: number): string {
+  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+}

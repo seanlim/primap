@@ -19,6 +19,8 @@ import { type QueuedMedia } from '@/lib/types/observation'
 import { useMediaUrls } from './use-media-urls'
 import { uploadMedia } from '@/lib/utils/upload-media'
 import { useReportMediaBudget } from './report-media-budget'
+import { wallClockTime } from '@/lib/utils/format-date'
+import { formatCoordinatePair } from '@/lib/utils/coordinates'
 import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, HEIC_MEDIA_MESSAGE, isSupportedMediaType, isHeicFile } from '@/lib/constants/media'
 
 export interface PhotoDetails {
@@ -40,14 +42,14 @@ function pickedDetailsFrom(
   if (!exif.datetime && !hasLocation) return null
   return {
     fileName,
-    time: exif.datetime?.slice(11, 16) ?? null,
+    time: exif.datetime ? wallClockTime(exif.datetime) : null,
     lat: hasLocation ? exif.lat : null,
     lng: hasLocation ? exif.lng : null,
   }
 }
 
 function describePhotoDetails({ time, lat, lng }: PhotoDetails) {
-  const location = lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'no location'
+  const location = lat !== null && lng !== null ? formatCoordinatePair(lat, lng) : 'no location'
   return `${time ?? 'no time'} · ${location}`
 }
 

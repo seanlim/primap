@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import Link from 'next/link'
-import { formatDate } from '@/lib/utils/format-date'
+import { formatDate, wallClockTime } from '@/lib/utils/format-date'
 import { adminUpdateObservation, adminDeleteMedia } from '@/lib/actions/admin-observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
 import { TimeInput } from '@/components/report/time-input'
@@ -321,7 +321,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
                     <label htmlFor={`time-${index}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
                     <TimeInput
                       id={`time-${index}`}
-                      value={sighting.observedAt.slice(11, 16)}
+                      value={wallClockTime(sighting.observedAt)}
                       onChange={(time) => {
                         const date = sighting.observedAt.slice(0, 10) || slot.walkDate
                         updateSighting(index, 'observedAt', time ? `${date}T${time}` : '')

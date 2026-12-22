@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { MapPin, AlertTriangle, ArrowLeft, Pencil } from 'lucide-react'
 import { submitObservation } from '@/lib/actions/observation-actions'
 import { formatDate, formatSightingTime } from '@/lib/utils/format-date'
+import { fromStoredCoordinate } from '@/lib/utils/coordinates'
 import { useToast } from '@/components/ui/toast'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -340,7 +341,9 @@ function ObservationDetails({ observation }: { observation: ObservationData }) {
               </div>
               <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
                 <MapPin className="w-3 h-3" />
-                {sighting.lat.toFixed(5)}, {sighting.lng.toFixed(5)}
+                {fromStoredCoordinate(sighting.lat) === null || fromStoredCoordinate(sighting.lng) === null
+                  ? 'Location missing'
+                  : `${sighting.lat.toFixed(5)}, ${sighting.lng.toFixed(5)}`}
               </div>
               {sighting.observedAt && (
                 <p className="text-xs text-gray-400 mt-1">

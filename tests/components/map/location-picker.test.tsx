@@ -23,7 +23,7 @@ beforeEach(() => {
   mapProps.rendered = false
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition, clearWatch } })
 })
-afterEach(() => cleanup())
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function renderPicker(props: { lat?: number | null; lng?: number | null } = {}) {
   const onLocationChange = vi.fn()
@@ -113,8 +113,9 @@ it('keeps waiting for a fix after a transient GPS error', () => {
   const { onLocationChange } = renderPicker()
   act(() => emitError({ code: 2, message: 'Position unavailable' }))
   expect(clearWatch).not.toHaveBeenCalled()
+  expect(screen.getByText(/GPS signal lost/)).toBeInTheDocument()
   act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 9 } }))
-  expect(screen.queryByText(/GPS position unavailable/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/GPS signal lost/)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Use current location' }))
   expect(onLocationChange).toHaveBeenCalledWith(1.36, 103.81, 9)
 })
@@ -138,7 +139,6 @@ it.each([
   renderPicker({ lat: 1.35, lng: 103.8 })
   fireEvent.click(screen.getByRole('button', { name: 'Show on map' }))
   expect(mapProps.dragging).toBe(dragging)
-  vi.unstubAllGlobals()
 })
 
 // Collapsed sightings stay mounted; each kept a high-accuracy GPS watch running and drained the battery.

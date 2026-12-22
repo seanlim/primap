@@ -61,6 +61,24 @@ interface Props {
   } | null
 }
 
+type StoredSighting = NonNullable<Props['existingObservation']>['sightings'][number]
+
+function toSightingForm(s: StoredSighting): SightingForm {
+  return {
+    id: s.id,
+    clientTempId: s.id,
+    species: s.species,
+    speciesOther: s.speciesOther || '',
+    count: s.count,
+    observedAt: s.observedAt || '',
+    lat: fromStoredCoordinate(s.lat),
+    lng: fromStoredCoordinate(s.lng),
+    locationAccuracyM: s.locationAccuracyM ?? null,
+    notes: s.notes || '',
+    media: s.media || [],
+  }
+}
+
 const WALK_COMPLETION_OPTIONS = [
   { value: 'COMPLETED', label: 'Completed' },
   { value: 'PARTIAL', label: 'Partial' },
@@ -149,19 +167,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const [observationId, setObservationId] = useState<string | undefined>(existingObservation?.id)
   const [clientDraftId, setClientDraftId] = useState(() => existingObservation?.id || crypto.randomUUID())
   const [sightings, setSightings] = useState<SightingForm[]>(
-    existingObservation?.sightings.map(s => ({
-      id: s.id,
-      clientTempId: s.id,
-      species: s.species,
-      speciesOther: s.speciesOther || '',
-      count: s.count,
-      observedAt: s.observedAt || '',
-      lat: fromStoredCoordinate(s.lat),
-      lng: fromStoredCoordinate(s.lng),
-      locationAccuracyM: s.locationAccuracyM ?? null,
-      notes: s.notes || '',
-      media: s.media || [],
-    })) ?? []
+    existingObservation?.sightings.map(toSightingForm) ?? []
   )
   const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
   // On touch screens the keyboard leaves little room; the action bar would cover the field being typed in.
@@ -324,19 +330,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           lat: existingObservation.lat ?? undefined,
           lng: existingObservation.lng ?? undefined,
           locationAccuracyM: existingObservation.locationAccuracyM ?? undefined,
-          sightings: existingObservation.sightings.map(s => ({
-            id: s.id,
-            clientTempId: s.id,
-            species: s.species,
-            speciesOther: s.speciesOther || '',
-            count: s.count,
-            observedAt: s.observedAt || '',
-            lat: fromStoredCoordinate(s.lat),
-            lng: fromStoredCoordinate(s.lng),
-            locationAccuracyM: s.locationAccuracyM ?? null,
-            notes: s.notes || '',
-            media: s.media || [],
-          })),
+          sightings: existingObservation.sightings.map(toSightingForm),
         }, existingObservation.serverUpdatedAt)
         // State already initialized from props
       }
@@ -621,19 +615,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         return
       }
       // Overwrite IndexedDB + form state with server data
-      const serverSightings: SightingForm[] = serverData.sightings.map(s => ({
-        id: s.id,
-        clientTempId: s.id,
-        species: s.species as SightingForm['species'],
-        speciesOther: s.speciesOther || '',
-        count: s.count,
-        observedAt: s.observedAt || '',
-        lat: fromStoredCoordinate(s.lat),
-        lng: fromStoredCoordinate(s.lng),
-        locationAccuracyM: s.locationAccuracyM ?? null,
-        notes: s.notes || '',
-        media: s.media || [],
-      }))
+      const serverSightings = serverData.sightings.map(s => toSightingForm({ ...s, species: s.species as StoredSighting['species'] }))
       await putDraft(slot.id, {
         observationId: serverData.id,
         clientDraftId: serverData.id,

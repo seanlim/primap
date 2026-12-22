@@ -81,6 +81,9 @@ function speciesLabel(sighting: SightingForm) {
 
 const subscribeNothing = () => () => {}
 
+const SAVE_RETRY_BASE_MS = 2_000
+const SAVE_RETRY_MAX_MS = 30_000
+
 type SaveStatus =
   | { kind: 'idle' | 'saving' | 'failed' }
   | { kind: 'saved' | 'local'; at: string }
@@ -98,6 +101,7 @@ function saveStatusText(status: SaveStatus) {
     case 'saving': return 'Saving…'
     case 'saved': return `Saved ${status.at}`
     case 'local': return `Saved locally ${status.at}`
+    case 'failed': return 'Save failed. Retrying...'
     default: return ''
   }
 }
@@ -165,6 +169,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   // On touch screens the keyboard leaves little room; the action bar would cover the field being typed in.
   const [typing, setTyping] = useState(false)
   const isClient = useSyncExternalStore(subscribeNothing, () => true, () => false)
+  const saveRetryAttemptRef = useRef(0)
+  const saveRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pendingPhoto, setPendingPhoto] = useState<{ index: number; details: PhotoDetails } | null>(null)
   const pendingPhotoSighting = pendingPhoto ? sightings[pendingPhoto.index] : undefined
   const [expandedId, setExpandedId] = useState<string | null>(
@@ -904,12 +910,22 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     }, result.serverUpdatedAt ?? null)
   }
 
+  // Backs off so a struggling server isn't hammered; only a successful save resets it.
+  const scheduleSaveRetry = () => {
+    setSaveStatus({ kind: 'failed' })
+    const delay = Math.min(SAVE_RETRY_MAX_MS, SAVE_RETRY_BASE_MS * 2 ** saveRetryAttemptRef.current)
+    saveRetryAttemptRef.current += 1
+    saveRetryTimerRef.current = setTimeout(() => handleSaveDraftRef.current?.(true), delay)
+  }
+
   const handleSaveDraft = async (silent = false): Promise<void> => {
     if (syncingRef.current || leavingRef.current) return // Don't save during sync or after intentional departure
     const savingSnapshot = serializeFormState(formStateRef.current)
     setSaving(true)
     if (!silent) setError('')
-    setSaveStatus({ kind: 'saving' })
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    // An automatic save keeps showing the failure until one gets through.
+    setSaveStatus(prev => silent && prev.kind === 'failed' ? prev : { kind: 'saving' })
 
     try {
       const validSightings = buildSightingsPayload()
@@ -951,15 +967,16 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         setSaveStatus(savedLocally)
       } else if (result.error) {
         console.error('[save] server rejected the draft:', result.error)
-        setSaveStatus({ kind: 'failed' })
+        scheduleSaveRetry()
       } else {
         await applySaveResult(formData, result)
         updateServerSnapshot(savingSnapshot)
+        saveRetryAttemptRef.current = 0
         setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
       }
     } catch (err) {
       console.error('[save] draft save failed:', err)
-      setSaveStatus({ kind: 'failed' })
+      scheduleSaveRetry()
     } finally {
       setSaving(false)
     }
@@ -976,7 +993,10 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, [autoSaveCounter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    return () => { if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current) }
+    return () => {
+      if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current)
+      if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
+    }
   }, [])
 
   // A file dropped outside a photo drop zone would make the browser open it and leave the form.
@@ -1462,10 +1482,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             <div aria-live="polite" className="flex-1 min-w-0 text-xs">
               {error ? (
                 <p className="text-red-600">{error}</p>
-              ) : saveStatus.kind === 'failed' ? (
-                <button type="button" onClick={() => handleSaveDraft()} className="text-left font-medium text-red-600 underline">
-                  Not saved. Tap to retry
-                </button>
               ) : (
                 <p className={SAVE_STATUS_COLOR[saveStatus.kind]}>{saveStatusText(saveStatus)}</p>
               )}

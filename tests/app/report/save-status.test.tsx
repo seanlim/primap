@@ -78,22 +78,62 @@ it('says the save is only on this device when offline', async () => {
 })
 
 // A failed silent autosave used to read "Saved locally", hiding that the server never got it.
-it('shows a failed autosave and retries it on tap', async () => {
+// User decision on #151: a failure retries by itself, backing off, instead of waiting for a tap.
+const FAILED = 'Save failed. Retrying...'
+
+it('shows a failed autosave and retries it without a tap', async () => {
   vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
   await openEditor()
   typeNotes('two adults')
-  const retry = await within(bar()).findByRole('button', { name: 'Not saved. Tap to retry' }, { timeout: 3000 })
-  fireEvent.click(retry)
-  expect(await within(bar()).findByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument()
+  expect(await within(bar()).findByText(FAILED, {}, { timeout: 3000 })).toBeInTheDocument()
+  expect(await within(bar()).findByText(/^Saved \d{2}:\d{2}$/, {}, { timeout: 4000 })).toBeInTheDocument()
   expect(saveDraft).toHaveBeenCalledTimes(2)
 })
 
-it('shows a save that threw as failed instead of saving forever', async () => {
-  vi.mocked(saveDraft).mockRejectedValueOnce(new Error('Failed to fetch'))
+it('keeps saying it failed while an automatic save runs', async () => {
+  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  await openEditor()
+  typeNotes('two adults')
+  await within(bar()).findByText(FAILED, {}, { timeout: 3000 })
+  vi.mocked(saveDraft).mockImplementationOnce(() => new Promise(() => {}))
+  typeNotes('two adults, one infant')
+  await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(2), { timeout: 3000 })
+  expect(within(bar()).getByText(FAILED)).toBeInTheDocument()
+  expect(within(bar()).queryByText('Saving…')).not.toBeInTheDocument()
+})
+
+it('shows Saving… again when the volunteer taps Save Now after a failure', async () => {
+  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
   await openEditor()
   fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
-  expect(await within(bar()).findByRole('button', { name: 'Not saved. Tap to retry' })).toBeInTheDocument()
-  expect(within(bar()).getByRole('button', { name: 'Save Now' })).toBeEnabled()
+  await within(bar()).findByText(FAILED)
+  vi.mocked(saveDraft).mockImplementationOnce(() => new Promise(() => {}))
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  expect(await within(bar()).findByText('Saving…')).toBeInTheDocument()
+})
+
+it('waits longer after each failure, up to 30 s, until a save succeeds', async () => {
+  const retryDelays: number[] = []
+  const realSetTimeout = window.setTimeout
+  vi.spyOn(window, 'setTimeout').mockImplementation(((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    if (delay !== undefined && delay >= 2000 && delay <= 30000 && delay !== 5000) retryDelays.push(delay)
+    return realSetTimeout(handler, delay, ...args)
+  }) as typeof window.setTimeout)
+  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  await openEditor()
+  const saveNow = async () => {
+    const calls = vi.mocked(saveDraft).mock.calls.length
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+    await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(calls + 1))
+    await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Save Now' })).toBeEnabled())
+  }
+  for (let i = 0; i < 6; i++) await saveNow()
+  expect(retryDelays).toEqual([2000, 4000, 8000, 16000, 30000, 30000])
+
+  vi.mocked(saveDraft).mockResolvedValueOnce(saved)
+  await saveNow()
+  await saveNow()
+  expect(retryDelays.at(-1)).toBe(2000)
 })
 
 it('has one manual save button, named Save Now', async () => {

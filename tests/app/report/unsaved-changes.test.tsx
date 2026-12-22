@@ -101,6 +101,6 @@ it('keeps warning when the server rejects an otherwise locally saved revision', 
   vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Try again later' })
   fireEvent.change(notes, { target: { value: 'local only' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save Now' }))
-  await screen.findByText('Save failed. Retrying...')
+  await screen.findByText('Not saved: An error occurred')
   expect(departure()).toBe(true)
 })

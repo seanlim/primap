@@ -84,7 +84,7 @@ it('says the save is only on this device when offline', async () => {
 const FAILED = 'Save failed. Retrying...'
 
 it('shows a failed autosave and retries it without a tap', async () => {
-  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   await openEditor()
   typeNotes('two adults')
   expect(await within(bar()).findByText(FAILED, {}, { timeout: 3000 })).toBeInTheDocument()
@@ -93,7 +93,7 @@ it('shows a failed autosave and retries it without a tap', async () => {
 })
 
 it('keeps saying it failed while an automatic save runs', async () => {
-  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   await openEditor()
   typeNotes('two adults')
   await within(bar()).findByText(FAILED, {}, { timeout: 3000 })
@@ -105,7 +105,7 @@ it('keeps saying it failed while an automatic save runs', async () => {
 })
 
 it('shows Saving… again when the volunteer taps Save Now after a failure', async () => {
-  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   await openEditor()
   fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
   await within(bar()).findByText(FAILED)
@@ -121,7 +121,7 @@ it('waits longer after each failure, up to 30 s, until a save succeeds', async (
     if (delay !== undefined && delay >= 2000 && delay <= 30000 && delay !== 5000) retryDelays.push(delay)
     return realSetTimeout(handler, delay, ...args)
   }) as typeof window.setTimeout)
-  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValue(new TypeError('Failed to fetch'))
   await openEditor()
   const saveNow = async () => {
     const calls = vi.mocked(saveDraft).mock.calls.length
@@ -136,6 +136,32 @@ it('waits longer after each failure, up to 30 s, until a save succeeds', async (
   await saveNow()
   await saveNow()
   expect(retryDelays.at(-1)).toBe(2000)
+})
+
+// User decision: a save the server refused won't succeed by retrying, so say so instead.
+it('stops and explains when the server refuses a save', async () => {
+  vi.mocked(saveDraft).mockResolvedValue({ error: 'Not authenticated' })
+  await openEditor()
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  expect(await within(bar()).findByText('Not saved: An error occurred')).toBeInTheDocument()
+  const card = screen.getByRole('alert')
+  expect(card).toHaveTextContent('Your changes were not saved')
+  expect(card).toHaveTextContent('Not authenticated')
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 2500)) })
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+})
+
+// A long error wrapped to seven lines in the bar and covered the end of the form.
+it('keeps the bar short and shows the full error at the end of the form', async () => {
+  vi.mocked(submitObservation).mockResolvedValue({ error: 'Some photos on this device are still queued or failed to upload, and cannot be added after submission.' })
+  await openEditor({
+    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
+    notes: null, lat: 1.35, lng: 103.8, serverUpdatedAt: '2026-10-25T00:00:00Z', media: [], sightings: [],
+  })
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Submit Report' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+  expect(await within(bar()).findByText('An error occurred. See details below.')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('Some photos on this device are still queued')
 })
 
 it('has one manual save button, named Save Now', async () => {
@@ -183,7 +209,7 @@ it('starts the retry wait again after a reconnect sync gets through', async () =
     if (delay !== undefined && delay >= 2000 && delay <= 30000 && delay !== 5000 && delay !== 3000) retryDelays.push(delay)
     return realSetTimeout(handler, delay, ...args)
   }) as typeof window.setTimeout)
-  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValue(new TypeError('Failed to fetch'))
   await openEditor()
   const saveNow = async () => {
     const calls = vi.mocked(saveDraft).mock.calls.length
@@ -202,7 +228,7 @@ it('starts the retry wait again after a reconnect sync gets through', async () =
   await act(async () => { window.dispatchEvent(new Event('online')) })
   await within(bar()).findByText(/^Saved \d{2}:\d{2}$/)
 
-  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValue(new TypeError('Failed to fetch'))
   await saveNow()
   expect(retryDelays.at(-1)).toBe(2000)
 })
@@ -215,14 +241,14 @@ it('replaces an old error with the save status once a save gets through', async 
   })
   fireEvent.click(within(bar()).getByRole('button', { name: 'Submit Report' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
-  await within(bar()).findByText('Submission closed for this walk')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Submission closed for this walk')
   typeNotes('fixed it')
   expect(await within(bar()).findByText(/^Saved \d{2}:\d{2}$/, {}, { timeout: 3000 })).toBeInTheDocument()
 })
 
 // A retry outliving the editor would later write this stale form over a newer draft.
 it('stops retrying once the editor is closed', async () => {
-  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValue(new TypeError('Failed to fetch'))
   await openEditor()
   typeNotes('two adults')
   cleanup()
@@ -239,7 +265,7 @@ it('holds automatic retries while the report is being submitted', async () => {
     notes: null, lat: 1.35, lng: 103.8, serverUpdatedAt: '2026-10-25T00:00:00Z', media: [], sightings: [],
   })
   await waitFor(() => expect(saveDraft).toHaveBeenCalled())
-  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  vi.mocked(saveDraft).mockRejectedValueOnce(new TypeError('Failed to fetch'))
   fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
   await within(bar()).findByText('Save failed. Retrying...')
   fireEvent.click(within(bar()).getByRole('button', { name: 'Submit Report' }))

@@ -306,13 +306,14 @@ describe('action bar', () => {
     expect(screen.getAllByRole('button', { name: 'Submit Report' })).toHaveLength(1)
   })
 
-  it('shows why submit was blocked in the bar', async () => {
+  it('points from the bar to why submit was blocked', async () => {
     await openEditor()
     await addSightingWithSpecies()
     fireEvent.click(screen.getByRole('button', { name: 'Submit Report' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
     const bar = screen.getByRole('toolbar', { name: 'Report actions' })
-    expect(await within(bar).findByText("Sighting #1 (Raffles' Banded Langur) needs a count.")).toBeInTheDocument()
+    expect(await within(bar).findByText('An error occurred. See details below.')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Sighting #1 (Raffles' Banded Langur) needs a count.")
   })
 
   it('steps aside while the volunteer types on a touch screen', async () => {

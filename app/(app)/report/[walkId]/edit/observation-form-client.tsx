@@ -79,8 +79,9 @@ const subscribeNothing = () => () => {}
 const SAVE_RETRY_BASE_MS = 2_000
 const SAVE_RETRY_MAX_MS = 30_000
 
+// 'retrying': the request never got an answer, so it is tried again. 'failed': the server refused it.
 type SaveStatus =
-  | { kind: 'idle' | 'saving' | 'failed' }
+  | { kind: 'idle' | 'saving' | 'retrying' | 'failed' }
   | { kind: 'saved' | 'local'; at: string }
 
 const SAVE_STATUS_COLOR: Record<SaveStatus['kind'], string> = {
@@ -88,6 +89,7 @@ const SAVE_STATUS_COLOR: Record<SaveStatus['kind'], string> = {
   saving: 'text-gray-500',
   saved: 'text-green-700',
   local: 'text-amber-700',
+  retrying: 'text-red-600',
   failed: 'text-red-600',
 }
 
@@ -96,7 +98,8 @@ function saveStatusText(status: SaveStatus) {
     case 'saving': return 'Saving…'
     case 'saved': return `Saved ${status.at}`
     case 'local': return `Saved locally ${status.at}`
-    case 'failed': return 'Save failed. Retrying...'
+    case 'retrying': return 'Save failed. Retrying...'
+    case 'failed': return 'Not saved: An error occurred'
     default: return ''
   }
 }
@@ -922,7 +925,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     // The unmount save may fail after the editor is gone; nothing should retry for it.
     if (!mountedRef.current) return
     if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
-    setSaveStatus({ kind: 'failed' })
+    setSaveStatus({ kind: 'retrying' })
     const delay = Math.min(SAVE_RETRY_MAX_MS, SAVE_RETRY_BASE_MS * 2 ** saveRetryAttemptRef.current)
     saveRetryAttemptRef.current += 1
     saveRetryTimerRef.current = setTimeout(() => handleSaveDraftRef.current(true), delay)
@@ -935,7 +938,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     if (!silent) setError('')
     if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
     // An automatic save keeps showing the failure until one gets through.
-    setSaveStatus(prev => silent && prev.kind === 'failed' ? prev : { kind: 'saving' })
+    setSaveStatus(prev => silent && (prev.kind === 'retrying' || prev.kind === 'failed') ? prev : { kind: 'saving' })
 
     try {
       const validSightings = buildSightingsPayload()
@@ -974,8 +977,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         await surfaceSaveConflict()
         setSaveStatus(savedLocally)
       } else if (result.error) {
-        console.error('[save] server rejected the draft:', result.error)
-        scheduleSaveRetry()
+        setSaveStatus({ kind: 'failed' })
+        setError(result.error)
       } else {
         await applySaveResult(formData, result)
         updateServerSnapshot(savingSnapshot)
@@ -1481,6 +1484,13 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         disabled={!isOnline}
       />
 
+      {error && (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <p className="font-semibold">{saveStatus.kind === 'failed' ? 'Your changes were not saved' : 'An error occurred'}</p>
+          <p className="mt-1 break-words">{error}</p>
+        </div>
+      )}
+
       {/* Portalled: a transformed ancestor (page fade-in) would pin a fixed bar to the page instead of the screen. */}
       {isClient && !typing && createPortal(
         <div
@@ -1490,8 +1500,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         >
           <div className="max-w-lg md:max-w-6xl mx-auto px-4 py-2 flex items-center gap-2">
             <div aria-live="polite" className="flex-1 min-w-0 text-xs">
-              {error ? (
-                <p className="text-red-600">{error}</p>
+              {error && saveStatus.kind !== 'failed' ? (
+                <p className="text-red-600">An error occurred. See details below.</p>
               ) : (
                 <p className={SAVE_STATUS_COLOR[saveStatus.kind]}>{saveStatusText(saveStatus)}</p>
               )}

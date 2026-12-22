@@ -429,6 +429,16 @@ describe('observation-actions', () => {
       expect(methods.insert).toHaveBeenCalledWith(expect.objectContaining({ lat: 1.35, location_accuracy_m: 12 }))
     })
 
+    // The draft always carries the whole form, so a missing walk location means the volunteer cleared it.
+    it('clears the stored walk location when the draft has none', async () => {
+      setupUser()
+      methods.maybeSingle.mockResolvedValueOnce({ data: { id: 'obs-1', updated_at: '2026-10-24T12:00:00Z' }, error: null })
+
+      await saveDraft({ ...baseDraftInput, observationId: 'obs-1', outcome: 'NOT_SIGHTED', lat: undefined, lng: undefined })
+
+      expect(methods.update).toHaveBeenCalledWith(expect.objectContaining({ lat: null, lng: null }))
+    })
+
     // ─── species_other tests ────────────────────────────────────────────
 
     it('includes species_other when inserting a new OTHER sighting', async () => {

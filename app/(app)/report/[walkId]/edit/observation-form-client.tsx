@@ -6,6 +6,7 @@ import { Plus, Trash2, Loader2 } from 'lucide-react'
 import { formatDate } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
+import { TimeInput } from '@/components/report/time-input'
 import { ReportMediaBudgetProvider } from '@/components/report/report-media-budget'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { StepIndicator } from '@/components/report/step-indicator'
@@ -1177,13 +1178,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                   </div>
                   <div>
                     <label htmlFor={`time-${sighting.clientTempId}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
-                    <input
+                    <TimeInput
                       id={`time-${sighting.clientTempId}`}
-                      type="time"
                       value={sighting.observedAt.slice(11, 16)}
-                      onChange={(e) => {
+                      onChange={(time) => {
                         defaultTimeIdsRef.current.delete(sighting.clientTempId)
-                        updateSighting(index, 'observedAt', onWalkDate(e.target.value))
+                        updateSighting(index, 'observedAt', onWalkDate(time))
                       }}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                     />

@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { formatDate } from '@/lib/utils/format-date'
 import { adminUpdateObservation, adminDeleteMedia } from '@/lib/actions/admin-observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
+import { TimeInput } from '@/components/report/time-input'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 
@@ -315,11 +316,14 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">Time</label>
-                    <input
-                      type="datetime-local"
-                      value={sighting.observedAt}
-                      onChange={(e) => updateSighting(index, 'observedAt', e.target.value)}
+                    <label htmlFor={`time-${index}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
+                    <TimeInput
+                      id={`time-${index}`}
+                      value={sighting.observedAt.slice(11, 16)}
+                      onChange={(time) => {
+                        const date = sighting.observedAt.slice(0, 10) || slot.walkDate
+                        updateSighting(index, 'observedAt', time ? `${date}T${time}` : '')
+                      }}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                     />
                   </div>

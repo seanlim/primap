@@ -122,7 +122,7 @@ it('asks only for a time and stores it on the walk date', async () => {
   await openEditor()
   await addSightingWithSpecies()
   const time = screen.getByLabelText('Time')
-  expect(time).toHaveAttribute('type', 'time')
+  expect(time).toHaveAttribute('placeholder', 'HH:MM')
   fireEvent.change(time, { target: { value: '08:15' } })
   await waitFor(() => expect(lastSavedSighting(0)?.observed_at).toBe('2026-10-25T08:15'), { timeout: 3000 })
 })

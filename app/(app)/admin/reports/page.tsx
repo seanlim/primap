@@ -324,7 +324,7 @@ export default async function AdminReportsPage({
                               <Users className="h-3 w-3" />
                               {report.reporterName}
                             </p>
-                            <p>Submitted {new Date(report.submittedAt).toLocaleString('en-SG')}</p>
+                            <p>Submitted {new Date(report.submittedAt).toLocaleString('en-SG', { hourCycle: 'h23' })}</p>
                           </div>
                         </div>
                         <div className="shrink-0 px-1 py-1">

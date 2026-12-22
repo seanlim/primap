@@ -209,7 +209,8 @@ describe('AdminEditFormClient', () => {
       renderForm()
       expect(screen.getByText('Sighting #1')).toBeInTheDocument()
       expect(screen.getByDisplayValue('3')).toBeInTheDocument()
-      expect(screen.getByDisplayValue('2026-04-01T08:30')).toBeInTheDocument()
+      expect(screen.getByLabelText('Time')).toHaveValue('08:30')
+      expect(screen.getByLabelText('Time')).toHaveAttribute('placeholder', 'HH:MM')
     })
 
     it('pre-fills notes', () => {
@@ -448,6 +449,19 @@ describe('AdminEditFormClient', () => {
       expect(
         screen.getByText(/overwrite the original submission/i)
       ).toBeInTheDocument()
+    })
+
+    it('changes only the time of a sighting, keeping its date', async () => {
+      mockAdminUpdateObservation.mockResolvedValueOnce({ success: true })
+      renderForm()
+
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '21:05' } })
+      fireEvent.click(screen.getByText('Save Changes'))
+      fireEvent.click(screen.getByTestId('confirm-btn'))
+
+      await waitFor(() => {
+        expect(mockAdminUpdateObservation.mock.calls.at(-1)?.[0].sightings[0].observed_at).toBe('2026-04-01T21:05')
+      })
     })
 
     it('calls adminUpdateObservation on confirm', async () => {

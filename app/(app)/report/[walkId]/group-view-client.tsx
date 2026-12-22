@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { MapPin, AlertTriangle, ArrowLeft, Pencil } from 'lucide-react'
 import { submitObservation } from '@/lib/actions/observation-actions'
-import { formatDate } from '@/lib/utils/format-date'
+import { formatDate, formatSightingTime } from '@/lib/utils/format-date'
 import { useToast } from '@/components/ui/toast'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
@@ -344,7 +344,7 @@ function ObservationDetails({ observation }: { observation: ObservationData }) {
               </div>
               {sighting.observedAt && (
                 <p className="text-xs text-gray-400 mt-1">
-                  {new Date(sighting.observedAt).toLocaleString('en-SG', { timeZone: 'UTC' })}
+                  {formatSightingTime(sighting.observedAt)}
                 </p>
               )}
               {sighting.notes && (

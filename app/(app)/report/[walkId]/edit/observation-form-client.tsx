@@ -368,7 +368,10 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             }
           }
         }
-        pushLocalToServer()
+        pushLocalToServer().catch(err => {
+          console.error('[offline-sync] sync on open failed:', err)
+          setError('Failed to sync: ' + String(err))
+        })
       }
     }))
   }, [slot.id]) // eslint-disable-line react-hooks/exhaustive-deps

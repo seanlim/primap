@@ -389,9 +389,10 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     }
   }
 
-  const pushLocalToServer = async (opts?: { ignoreConflictGuard?: boolean }) => {
+  /** Resolves true only when the server accepted the local draft. */
+  const pushLocalToServer = async (opts?: { ignoreConflictGuard?: boolean }): Promise<boolean> => {
     const draft = await getDraft(slot.id)
-    if (!draft) return
+    if (!draft) return false
 
     const draftSightings = (draft.data.sightings ?? []).filter(s => s.species)
     const hasSightings = draftSightings.length > 0
@@ -424,12 +425,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
 
     if (saveResult.error === 'CONFLICT' || saveResult.error === 'You already have a report for this walk.') {
       await surfaceSaveConflict()
-      return
+      return false
     }
 
     if (saveResult.error) {
       setError('Failed to sync: ' + saveResult.error)
-      return
+      return false
     }
 
     updateServerSnapshot()
@@ -505,6 +506,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         throw new Error('Some photos are still queued or failed to upload. Let them upload, or remove them before submitting.')
       }
     }
+    return true
   }
 
   const syncOnReconnectRef = useRef<() => Promise<void>>(async () => {})
@@ -562,8 +564,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
 
       // No conflict — push local to server
-      await pushLocalToServer()
-      setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
+      const pushed = await pushLocalToServer()
+      setSaveStatus({ kind: pushed ? 'saved' : 'local', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       console.error('[offline-sync] sync on reconnect failed:', err)
       setError('Failed to sync: ' + String(err))
@@ -593,8 +595,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       }
       // explicit user override: push without the optimistic-concurrency
       // guard, same semantics the dialog promises
-      await pushLocalToServer({ ignoreConflictGuard: true })
-      setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
+      const pushed = await pushLocalToServer({ ignoreConflictGuard: true })
+      setSaveStatus({ kind: pushed ? 'saved' : 'local', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       setError('Failed to sync: ' + String(err))
     } finally {

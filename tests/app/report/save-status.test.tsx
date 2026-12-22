@@ -3,7 +3,7 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { useRouter } from 'next/navigation'
 import { ObservationFormClient } from '@/app/(app)/report/[walkId]/edit/observation-form-client'
 import { getDraft, putDraft } from '@/lib/offline/db'
-import { saveDraft, getObservationMeta } from '@/lib/actions/observation-actions'
+import { saveDraft, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 
 vi.mock('@/lib/actions/observation-actions', () => ({
   saveDraft: vi.fn(),
@@ -152,4 +152,24 @@ it('opens a server draft on a new device without a conflict', async () => {
   })
   await waitFor(() => expect(getObservationMeta).toHaveBeenCalled())
   expect(screen.queryByText('Use server version')).not.toBeInTheDocument()
+})
+
+// The bar must never say the server has the report when it rejected it.
+it('does not claim Saved when the reconnect sync hits a conflict', async () => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  await openEditor()
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  await within(bar()).findByText(/^Saved locally \d{2}:\d{2}$/)
+
+  vi.mocked(saveDraft).mockResolvedValue({ error: 'CONFLICT' })
+  vi.mocked(getObservationFull).mockResolvedValue({
+    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED', notes: null,
+    lat: null, lng: null, locationAccuracyM: null, serverUpdatedAt: '2026-10-25T02:00:00Z', sightings: [], media: [],
+  })
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  await act(async () => { window.dispatchEvent(new Event('online')) })
+  await waitFor(() => expect(saveDraft).toHaveBeenCalled())
+  await screen.findByText('Use server version')
+  expect(within(bar()).queryByText(/^Saved \d{2}:\d{2}$/)).not.toBeInTheDocument()
+  expect(within(bar()).getByText(/^Saved locally \d{2}:\d{2}$/)).toBeInTheDocument()
 })

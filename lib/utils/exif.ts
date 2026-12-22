@@ -1,5 +1,4 @@
 import exifr from 'exifr'
-import { toLocalDateString } from '@/lib/utils/format-date'
 
 export interface ExifData {
   lat: number | null
@@ -27,11 +26,7 @@ export async function extractExifData(file: File): Promise<ExifData> {
     const parsed = await exifr.parse(file, ['DateTimeOriginal'])
     if (parsed?.DateTimeOriginal) {
       const dt = parsed.DateTimeOriginal
-      if (dt instanceof Date) {
-        const hh = String(dt.getHours()).padStart(2, '0')
-        const mm = String(dt.getMinutes()).padStart(2, '0')
-        result.datetime = `${toLocalDateString(dt)}T${hh}:${mm}`
-      }
+      if (dt instanceof Date) result.datetime = dt.toISOString()
     }
   } catch {
     // Date extraction failed, continue

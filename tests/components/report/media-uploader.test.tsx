@@ -159,9 +159,9 @@ describe('using a photo time and location', () => {
   it('lists each picked photo that has a time or location, without changing anything', async () => {
     const { input, onUsePhotoDetails } = sightingPicker()
     await pickPhotos(input, [
-      { name: 'first.jpg', datetime: '2026-12-22T07:42', lat: 1.376451, lng: 103.784521 },
+      { name: 'first.jpg', datetime: new Date(2026, 11, 22, 7, 42).toISOString(), lat: 1.376451, lng: 103.784521 },
       { name: 'plain.jpg', datetime: null, lat: null, lng: null },
-      { name: 'second.jpg', datetime: '2026-12-22T07:51', lat: null, lng: null },
+      { name: 'second.jpg', datetime: new Date(2026, 11, 22, 7, 51).toISOString(), lat: null, lng: null },
     ])
     expect(await screen.findByText('07:42 · 1.37645, 103.78452')).toBeInTheDocument()
     expect(screen.getByText('07:51 · no location')).toBeInTheDocument()
@@ -172,8 +172,8 @@ describe('using a photo time and location', () => {
   it('applies the photo the volunteer picks', async () => {
     const { input, onUsePhotoDetails } = sightingPicker()
     await pickPhotos(input, [
-      { name: 'first.jpg', datetime: '2026-12-22T07:42', lat: 1.37645, lng: 103.78452 },
-      { name: 'second.jpg', datetime: '2026-12-22T07:51', lat: 1.377, lng: 103.785 },
+      { name: 'first.jpg', datetime: new Date(2026, 11, 22, 7, 42).toISOString(), lat: 1.37645, lng: 103.78452 },
+      { name: 'second.jpg', datetime: new Date(2026, 11, 22, 7, 51).toISOString(), lat: 1.377, lng: 103.785 },
     ])
     fireEvent.click(await screen.findByRole('button', { name: 'Use time and location from second.jpg' }))
     expect(onUsePhotoDetails).toHaveBeenCalledWith({ time: '07:51', lat: 1.377, lng: 103.785 })
@@ -181,7 +181,7 @@ describe('using a photo time and location', () => {
 
   it('drops a photo from the list when it is removed', async () => {
     const { input } = sightingPicker()
-    await pickPhotos(input, [{ name: 'first.jpg', datetime: '2026-12-22T07:42', lat: null, lng: null }])
+    await pickPhotos(input, [{ name: 'first.jpg', datetime: new Date(2026, 11, 22, 7, 42).toISOString(), lat: null, lng: null }])
     await screen.findByText('07:42 · no location')
     fireEvent.click(screen.getByRole('button', { name: 'Remove first.jpg' }))
     await waitFor(() => expect(screen.queryByText('07:42 · no location')).not.toBeInTheDocument())

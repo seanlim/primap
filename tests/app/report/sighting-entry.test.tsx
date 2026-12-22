@@ -24,7 +24,10 @@ vi.mock('@/components/map/location-picker', () => ({
 }))
 vi.mock('@/components/report/media-uploader', () => ({
   MediaUploader: ({ onUsePhotoDetails }: { onUsePhotoDetails?: (details: { time: string | null; lat: number | null; lng: number | null }) => void }) => (
-    <button type="button" onClick={() => onUsePhotoDetails?.({ time: '07:42', lat: 1.37645, lng: 103.78452 })}>Stub use photo 07:42</button>
+    <>
+      <button type="button" onClick={() => onUsePhotoDetails?.({ time: '07:42', lat: 1.37645, lng: 103.78452 })}>Stub use photo 07:42</button>
+      <button type="button" onClick={() => onUsePhotoDetails?.({ time: '07:51', lat: null, lng: null })}>Stub use photo 07:51 no location</button>
+    </>
   ),
 }))
 
@@ -136,15 +139,53 @@ it('starts the next sighting at the previous sighting time', async () => {
   expect(times[1]).toHaveValue('07:40')
 })
 
-// User decision on #148: a photo only changes the form when the volunteer taps Use on it.
-it('applies a chosen photo time and location to the sighting', async () => {
-  await openEditor()
-  await addSightingWithSpecies()
-  fireEvent.click(screen.getByRole('button', { name: 'Stub use photo 07:42' }))
-  expect(screen.getByLabelText('Time')).toHaveValue('07:42')
-  await waitFor(() => expect(lastSavedSighting(0)).toMatchObject({
-    observed_at: '2026-10-25T07:42', lat: 1.37645, lng: 103.78452, location_accuracy_m: null,
-  }), { timeout: 3000 })
+// User decisions on #148: a photo only changes the form after the volunteer confirms it,
+// and only the values the photo has.
+describe('using a photo time and location', () => {
+  async function sightingAt0730() {
+    await openEditor()
+    await addSightingWithSpecies()
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:30' } })
+  }
+
+  it('shows the sighting and its old and new values before changing anything', async () => {
+    await sightingAt0730()
+    fireEvent.click(screen.getByRole('button', { name: 'Stub use photo 07:42' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Sighting #1')
+    expect(dialog).toHaveTextContent('Time: 07:30 → 07:42')
+    expect(dialog).toHaveTextContent('Location: not set → 1.37645, 103.78452')
+    expect(screen.getByLabelText('Time')).toHaveValue('07:30')
+  })
+
+  it('applies the photo values on Confirm change', async () => {
+    await sightingAt0730()
+    fireEvent.click(screen.getByRole('button', { name: 'Stub use photo 07:42' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm change' }))
+    expect(screen.getByLabelText('Time')).toHaveValue('07:42')
+    await waitFor(() => expect(lastSavedSighting(0)).toMatchObject({
+      observed_at: '2026-10-25T07:42', lat: 1.37645, lng: 103.78452, location_accuracy_m: null,
+    }), { timeout: 3000 })
+  })
+
+  it('keeps the form as it was on Discard change', async () => {
+    await sightingAt0730()
+    fireEvent.click(screen.getByRole('button', { name: 'Stub use photo 07:42' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard change' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Time')).toHaveValue('07:30')
+  })
+
+  it('keeps an existing location when the photo has none', async () => {
+    await sightingAt0730()
+    fireEvent.click(screen.getByRole('button', { name: 'Stub GPS lock' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stub use photo 07:51 no location' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Location stays 1.36000, 103.81000 (the photo has no location)')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm change' }))
+    await waitFor(() => expect(lastSavedSighting(0)).toMatchObject({
+      observed_at: '2026-10-25T07:51', lat: 1.36, lng: 103.81, location_accuracy_m: 6,
+    }), { timeout: 3000 })
+  })
 })
 
 // Add Sighting sat ~40 px above Sighting #1's trash icon; a volunteer nearly deleted one.

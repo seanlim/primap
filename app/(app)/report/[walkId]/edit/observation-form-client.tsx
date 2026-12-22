@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
 import { TimeInput } from '@/components/report/time-input'
+import type { PhotoDetails } from '@/components/report/media-uploader'
 import { ReportMediaBudgetProvider } from '@/components/report/report-media-budget'
 import { MediaUploader, type MediaItem } from '@/components/report/media-uploader'
 import { StepIndicator } from '@/components/report/step-indicator'
@@ -77,6 +78,23 @@ function speciesLabel(sighting: SightingForm) {
   return SPECIES_OPTIONS.find(o => o.value === sighting.species)?.label ?? sighting.species
 }
 
+function formatCoordinates(lat: number | null, lng: number | null) {
+  return lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'not set'
+}
+
+function photoChangeLines(sighting: SightingForm, photo: PhotoDetails) {
+  const oldTime = sighting.observedAt.slice(11, 16) || 'not set'
+  const oldLocation = formatCoordinates(sighting.lat, sighting.lng)
+  return [
+    photo.time
+      ? `Time: ${oldTime} → ${photo.time}`
+      : `Time stays ${oldTime} (the photo has no time)`,
+    photo.lat !== null && photo.lng !== null
+      ? `Location: ${oldLocation} → ${formatCoordinates(photo.lat, photo.lng)}`
+      : `Location stays ${oldLocation} (the photo has no location)`,
+  ]
+}
+
 function sightingSummary(sighting: SightingForm) {
   const location = sighting.locationAccuracyM !== null
     ? `GPS ±${Math.round(sighting.locationAccuracyM)} m`
@@ -115,6 +133,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     })) ?? []
   )
   const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
+  const [pendingPhoto, setPendingPhoto] = useState<{ index: number; details: PhotoDetails } | null>(null)
+  const pendingPhotoSighting = pendingPhoto ? sightings[pendingPhoto.index] : undefined
   const [expandedId, setExpandedId] = useState<string | null>(
     () => sightings.find(s => !s.species || sightingProblem(s))?.clientTempId ?? null
   )
@@ -744,6 +764,18 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     setJustAddedId(null)
   }, [justAddedId])
 
+  const applyPendingPhoto = () => {
+    if (!pendingPhoto) return
+    const { index, details } = pendingPhoto
+    if (details.time) updateSighting(index, 'observedAt', onWalkDate(details.time))
+    if (details.lat !== null && details.lng !== null) {
+      updateSighting(index, 'lat', details.lat)
+      updateSighting(index, 'lng', details.lng)
+      updateSighting(index, 'locationAccuracyM', null)
+    }
+    setPendingPhoto(null)
+  }
+
   const removeSighting = (index: number) => {
     setSightings(prev => prev.filter((_, i) => i !== index))
   }
@@ -1275,14 +1307,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                         onUploadingChange={trackUploads}
                         onMediaChange={media => setSightings(prev => prev.map(s => s.clientTempId === sighting.clientTempId && s.media !== media ? { ...s, media } : s))}
                         maxFiles={maxMediaPerReport}
-                        onUsePhotoDetails={({ time, lat: photoLat, lng: photoLng }) => {
-                          if (time) updateSighting(index, 'observedAt', onWalkDate(time))
-                          if (photoLat !== null && photoLng !== null) {
-                            updateSighting(index, 'lat', photoLat)
-                            updateSighting(index, 'lng', photoLng)
-                            updateSighting(index, 'locationAccuracyM', null)
-                          }
-                        }}
+                        onUsePhotoDetails={(details) => setPendingPhoto({ index, details })}
                         offline={!isOnline}
                         syncKey={mediaSyncKey}
                       />
@@ -1414,6 +1439,23 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           setPendingDeleteIndex(null)
         }}
         onCancel={() => setPendingDeleteIndex(null)}
+      />
+
+      <ConfirmationDialog
+        open={pendingPhotoSighting !== undefined}
+        title="Use photo details?"
+        message={pendingPhoto && pendingPhotoSighting ? (
+          <>
+            <span className="block">Sighting #{pendingPhoto.index + 1} ({speciesLabel(pendingPhotoSighting)}) will change:</span>
+            {photoChangeLines(pendingPhotoSighting, pendingPhoto.details).map(line => (
+              <span key={line} className="block mt-1 font-medium text-gray-700">{line}</span>
+            ))}
+          </>
+        ) : ''}
+        confirmLabel="Confirm change"
+        cancelLabel="Discard change"
+        onConfirm={applyPendingPhoto}
+        onCancel={() => setPendingPhoto(null)}
       />
 
       <ConfirmationDialog

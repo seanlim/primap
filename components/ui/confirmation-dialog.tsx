@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 interface ConfirmationDialogProps {
   open: boolean
   title: string
-  message: string
+  message: React.ReactNode
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
@@ -111,7 +111,7 @@ export function ConfirmationDialog({
       <div className="fixed inset-0 bg-black/50" onClick={() => !busy && handleCancel()} />
       <div className="relative bg-white rounded-2xl p-6 max-w-sm w-full mx-4 shadow-xl">
         <h3 id={titleId} className="text-lg font-semibold text-gray-900">{title}</h3>
-        <p className="text-sm text-gray-500 mt-2">{message}</p>
+        <div className="text-sm text-gray-500 mt-2">{message}</div>
         {requiredConfirmationText && (
           <label className="mt-4 block text-sm text-gray-600">
             <span className="block text-xs font-medium text-gray-500">

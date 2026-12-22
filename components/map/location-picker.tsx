@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Crosshair, MapPin } from "lucide-react";
+import { Crosshair, Map as MapIcon, MapPin } from "lucide-react";
 import OneMap, { SINGAPORE_LAT_LNG } from "../../lib/config/onemap";
 import { Map as LeafletMap } from "leaflet";
 import { type Axis, isOutsideSingapore, parseCoordinate, parseCoordinatePair } from "@/lib/utils/coordinates";
@@ -65,6 +65,7 @@ export function LocationPicker({
   const [watching, setWatching] = useState(false);
   const [fix, setFix] = useState<GpsFix | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
 
   const stopWatching = () => {
     if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
@@ -201,24 +202,6 @@ export function LocationPicker({
 
   return (
     <div className="space-y-3">
-      {online ? (
-        <OneMap
-          ref={mapRef}
-          heightPx={192}
-          initialCenter={hasCoords ? [lat, lng] : SINGAPORE_LAT_LNG}
-          points={pinPosition ? [{ position: pinPosition }] : []}
-          onClick={(coordinates) => {
-            setManualLocation(coordinates[0], coordinates[1]);
-          }}
-        />
-      ) : (
-        <div
-          className={`${className} bg-gray-100 flex flex-col items-center justify-center gap-2`}
-        >
-          <MapPin className="w-6 h-6 text-gray-300" />
-          <p className="text-xs text-gray-400">Map unavailable offline</p>
-        </div>
-      )}
       <div className="grid grid-cols-2 gap-3">
         {coordinateField("lat", "Latitude", "e.g. 1.35252")}
         {coordinateField("lng", "Longitude", "e.g. 103.82039")}
@@ -263,6 +246,33 @@ export function LocationPicker({
           This point is outside Singapore. Check that latitude and longitude are not swapped.
         </p>
       )}
+      <button
+        type="button"
+        onClick={() => setMapOpen((open) => !open)}
+        aria-expanded={mapOpen}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 hover:text-green-800"
+      >
+        <MapIcon className="w-3.5 h-3.5" />
+        {mapOpen ? "Hide map" : "Show on map"}
+      </button>
+      {mapOpen && (online ? (
+        <OneMap
+          ref={mapRef}
+          heightPx={192}
+          initialCenter={pinPosition ?? SINGAPORE_LAT_LNG}
+          points={pinPosition ? [{ position: pinPosition }] : []}
+          onClick={(coordinates) => {
+            setManualLocation(coordinates[0], coordinates[1]);
+          }}
+        />
+      ) : (
+        <div
+          className={`${className} bg-gray-100 flex flex-col items-center justify-center gap-2`}
+        >
+          <MapPin className="w-6 h-6 text-gray-300" />
+          <p className="text-xs text-gray-400">Map unavailable offline</p>
+        </div>
+      ))}
     </div>
   );
 }

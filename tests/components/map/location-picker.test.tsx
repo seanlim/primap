@@ -2,9 +2,9 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, beforeEach, it, expect, vi } from 'vitest'
 import { LocationPicker } from '@/components/map/location-picker'
 
-const mapProps = vi.hoisted(() => ({ points: [] as unknown[] }))
+const mapProps = vi.hoisted(() => ({ points: [] as unknown[], rendered: false }))
 vi.mock('@/lib/config/onemap', () => ({
-  default: (props: { points: unknown[] }) => { mapProps.points = props.points; return null },
+  default: (props: { points: unknown[] }) => { mapProps.points = props.points; mapProps.rendered = true; return null },
   SINGAPORE_LAT_LNG: [1.3521, 103.8198],
 }))
 
@@ -20,6 +20,7 @@ const watchPosition = vi.fn((success: (fix: Fix) => void, failure: (e: { code: n
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mapProps.rendered = false
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { watchPosition, clearWatch } })
 })
 afterEach(() => cleanup())
@@ -101,6 +102,7 @@ it('says so when location permission is denied', () => {
 // A pin at the default map centre looked like a real fix.
 it('draws no pin until there is a location or a GPS fix', () => {
   renderPicker()
+  fireEvent.click(screen.getByRole('button', { name: 'Show on map' }))
   expect(mapProps.points).toEqual([])
   act(() => emitFix({ coords: { latitude: 1.36, longitude: 103.81, accuracy: 9 } }))
   expect(mapProps.points).toEqual([{ position: [1.36, 103.81] }])
@@ -115,4 +117,14 @@ it('keeps waiting for a fix after a transient GPS error', () => {
   expect(screen.queryByText(/GPS position unavailable/)).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Lock location' }))
   expect(onLocationChange).toHaveBeenCalledWith(1.36, 103.81, 9)
+})
+
+// Each sighting's map hijacked the page scroll on phones.
+it('keeps the map closed until asked for', () => {
+  renderPicker({ lat: 1.35, lng: 103.8 })
+  expect(mapProps.rendered).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Show on map' }))
+  expect(mapProps.rendered).toBe(true)
+  expect(mapProps.points).toEqual([{ position: [1.35, 103.8] }])
+  expect(screen.getByRole('button', { name: 'Hide map' })).toBeInTheDocument()
 })

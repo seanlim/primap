@@ -57,7 +57,7 @@ it('after a failed submit, the next save uses the new server version so no false
   await waitFor(() => expect(submitObservation).toHaveBeenCalled())
   await screen.findByText(/row-level security/)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save Now' }))
   await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(2))
   expect(vi.mocked(saveDraft).mock.calls[1][0]).toMatchObject({ observationId: 'obs-1', expectedUpdatedAt: 'after-save' })
   expect(screen.queryByText(/edited on another device/)).not.toBeInTheDocument()

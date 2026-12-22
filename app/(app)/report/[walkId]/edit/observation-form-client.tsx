@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Loader2, ChevronDown, ChevronRight } from 'lucide-react'
-import { formatDate } from '@/lib/utils/format-date'
+import { formatDate, formatTime_HH_MM } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
 import { TimeInput } from '@/components/report/time-input'
@@ -81,6 +81,27 @@ function speciesLabel(sighting: SightingForm) {
 
 const subscribeNothing = () => () => {}
 
+type SaveStatus =
+  | { kind: 'idle' | 'saving' | 'failed' }
+  | { kind: 'saved' | 'local'; at: string }
+
+const SAVE_STATUS_COLOR: Record<SaveStatus['kind'], string> = {
+  idle: 'text-gray-500',
+  saving: 'text-gray-500',
+  saved: 'text-green-700',
+  local: 'text-amber-700',
+  failed: 'text-red-600',
+}
+
+function saveStatusText(status: SaveStatus) {
+  switch (status.kind) {
+    case 'saving': return 'Saving…'
+    case 'saved': return `Saved ${status.at}`
+    case 'local': return `Saved locally ${status.at}`
+    default: return ''
+  }
+}
+
 function isTextEntry(target: EventTarget) {
   return target instanceof HTMLTextAreaElement ||
     (target instanceof HTMLInputElement && !['checkbox', 'radio', 'file', 'button', 'submit'].includes(target.type))
@@ -153,7 +174,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [savedMessage, setSavedMessage] = useState('')
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' })
   const [showSubmitDialog, setShowSubmitDialog] = useState(false)
   const [activeStep, setActiveStep] = useState('walk-completion')
   const [isOnline, setIsOnline] = useState(true)
@@ -536,8 +557,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
 
       // No conflict — push local to server
       await pushLocalToServer()
-      setSavedMessage('Synced')
-      setTimeout(() => setSavedMessage(''), 3000)
+      setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       console.error('[offline-sync] sync on reconnect failed:', err)
       setError('Failed to sync: ' + String(err))
@@ -568,8 +588,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       // explicit user override: push without the optimistic-concurrency
       // guard, same semantics the dialog promises
       await pushLocalToServer({ ignoreConflictGuard: true })
-      setSavedMessage('Local changes synced')
-      setTimeout(() => setSavedMessage(''), 3000)
+      setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
     } catch (err) {
       setError('Failed to sync: ' + String(err))
     } finally {
@@ -625,8 +644,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       // Clean up any queued offline items
       await clearSyncStateForWalk(slot.id)
       setMediaSyncKey(k => k + 1)
-      setSavedMessage('Loaded server version')
-      setTimeout(() => setSavedMessage(''), 3000)
+      setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
 
       // Reset dirty-state snapshots after applying server data
       requestAnimationFrame(() => updateBothSnapshots())
@@ -890,57 +908,61 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     if (syncingRef.current || leavingRef.current) return // Don't save during sync or after intentional departure
     const savingSnapshot = serializeFormState(formStateRef.current)
     setSaving(true)
-    if (!silent) { setError(''); setSavedMessage('') }
+    if (!silent) setError('')
+    setSaveStatus({ kind: 'saving' })
 
-    const validSightings = buildSightingsPayload()
-    const formData = buildDraftData()
+    try {
+      const validSightings = buildSightingsPayload()
+      const formData = buildDraftData()
 
-    // 1. Always write to IndexedDB first (local-first)
-    const existingDraft = await getDraft(slot.id)
-    const cachedServerUpdatedAt = existingDraft?.serverUpdatedAt ?? null
-    await putDraft(slot.id, formData, cachedServerUpdatedAt)
-    updateLocalSnapshot(savingSnapshot)
+      // 1. Always write to IndexedDB first (local-first)
+      const existingDraft = await getDraft(slot.id)
+      const cachedServerUpdatedAt = existingDraft?.serverUpdatedAt ?? null
+      await putDraft(slot.id, formData, cachedServerUpdatedAt)
+      updateLocalSnapshot(savingSnapshot)
+      const savedLocally: SaveStatus = { kind: 'local', at: formatTime_HH_MM(new Date()) }
 
-    // 2. If offline, we're done
-    if (!navigator.onLine) {
-      setSavedMessage('Saved locally')
-      setTimeout(() => setSavedMessage(''), 3000)
+      // 2. If offline, we're done
+      if (!navigator.onLine) {
+        setSaveStatus(savedLocally)
+        return
+      }
+
+      // 3. Online: push to server
+      const result = await saveDraft({
+        walkId: slot.id,
+        observationId,
+        walkCompletion: walkCompletion,
+        completionComment: completionComment || undefined,
+        outcome: formData.outcome,
+        notes: notes || undefined,
+        lat: lat ?? undefined,
+        lng: lng ?? undefined,
+        locationAccuracyM: locationAccuracyM ?? undefined,
+        sightings: validSightings,
+        userAgent: navigator.userAgent,
+        expectedUpdatedAt: cachedServerUpdatedAt ?? undefined,
+      })
+
+      if (result.error === 'CONFLICT' || result.error === 'You already have a report for this walk.') {
+        // server moved on or a teammate created the shared report: surface the
+        // keep-local/use-server dialog instead of a bare dead-end error
+        await surfaceSaveConflict()
+        setSaveStatus(savedLocally)
+      } else if (result.error) {
+        console.error('[save] server rejected the draft:', result.error)
+        setSaveStatus({ kind: 'failed' })
+      } else {
+        await applySaveResult(formData, result)
+        updateServerSnapshot(savingSnapshot)
+        setSaveStatus({ kind: 'saved', at: formatTime_HH_MM(new Date()) })
+      }
+    } catch (err) {
+      console.error('[save] draft save failed:', err)
+      setSaveStatus({ kind: 'failed' })
+    } finally {
       setSaving(false)
-      return
     }
-
-    // 3. Online: push to server
-    const result = await saveDraft({
-      walkId: slot.id,
-      observationId,
-      walkCompletion: walkCompletion,
-      completionComment: completionComment || undefined,
-      outcome: formData.outcome,
-      notes: notes || undefined,
-      lat: lat ?? undefined,
-      lng: lng ?? undefined,
-      locationAccuracyM: locationAccuracyM ?? undefined,
-      sightings: validSightings,
-      userAgent: navigator.userAgent,
-      expectedUpdatedAt: cachedServerUpdatedAt ?? undefined,
-    })
-
-    if (result.error === 'CONFLICT' || result.error === 'You already have a report for this walk.') {
-      // server moved on or a teammate created the shared report: surface the
-      // keep-local/use-server dialog instead of a bare dead-end error
-      await surfaceSaveConflict()
-      if (silent) setSavedMessage('Saved locally')
-    } else if (result.error) {
-      if (!silent) setError(result.error)
-      else setSavedMessage('Saved locally')
-    } else {
-      await applySaveResult(formData, result)
-      updateServerSnapshot(savingSnapshot)
-
-      setSavedMessage('Synced')
-      setTimeout(() => setSavedMessage(''), 2000)
-    }
-    setSaving(false)
   }
   handleSaveDraftRef.current = handleSaveDraft
 
@@ -1424,15 +1446,23 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           className="fixed left-0 right-0 bottom-[var(--bottom-nav-h)] md:left-64 md:bottom-0 z-40 bg-white/95 backdrop-blur-sm border-t border-gray-200"
         >
           <div className="max-w-lg md:max-w-6xl mx-auto px-4 py-2 flex items-center gap-2">
-            <p aria-live="polite" className={`flex-1 min-w-0 text-xs ${error ? 'text-red-600' : 'text-green-700'}`}>
-              {error || savedMessage}
-            </p>
+            <div aria-live="polite" className="flex-1 min-w-0 text-xs">
+              {error ? (
+                <p className="text-red-600">{error}</p>
+              ) : saveStatus.kind === 'failed' ? (
+                <button type="button" onClick={() => handleSaveDraft()} className="text-left font-medium text-red-600 underline">
+                  Not saved. Tap to retry
+                </button>
+              ) : (
+                <p className={SAVE_STATUS_COLOR[saveStatus.kind]}>{saveStatusText(saveStatus)}</p>
+              )}
+            </div>
             <button
               onClick={() => handleSaveDraft()}
               disabled={saving}
               className="shrink-0 py-2 px-3 rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors disabled:opacity-50"
             >
-              {saving && !submitting ? 'Saving...' : 'Save Draft'}
+              Save Now
             </button>
             <button
               onClick={handleSubmit}

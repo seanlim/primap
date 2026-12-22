@@ -105,14 +105,14 @@ it('saves the accuracy of a locked GPS fix with the sighting', async () => {
   await addSightingWithSpecies()
   const card = document.querySelector('[id^="sighting-"]') as HTMLElement
   fireEvent.click(within(card).getByRole('button', { name: 'Stub GPS lock' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save Now' }))
   await waitFor(() => expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0].sightings?.[0]).toMatchObject({ lat: 1.36, lng: 103.81, location_accuracy_m: 6 }))
 })
 
 it('saves the accuracy of a locked walk location for a Not Sighted report', async () => {
   await openEditor()
   fireEvent.click(screen.getByRole('button', { name: 'Stub GPS lock' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save Now' }))
   await waitFor(() => expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0]).toMatchObject({ lat: 1.36, lng: 103.81, locationAccuracyM: 6 }))
 })
 

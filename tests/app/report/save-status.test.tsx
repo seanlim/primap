@@ -1,0 +1,115 @@
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
+import { beforeEach, afterEach, it, expect, vi } from 'vitest'
+import { useRouter } from 'next/navigation'
+import { ObservationFormClient } from '@/app/(app)/report/[walkId]/edit/observation-form-client'
+import { getDraft, putDraft } from '@/lib/offline/db'
+import { saveDraft, getObservationMeta } from '@/lib/actions/observation-actions'
+
+vi.mock('@/lib/actions/observation-actions', () => ({
+  saveDraft: vi.fn(),
+  getObservationMeta: vi.fn(async () => null),
+  getObservationFull: vi.fn(async () => null),
+  getMediaBySightingIds: vi.fn(async () => []),
+  submitObservation: vi.fn(),
+}))
+
+vi.mock('@/lib/offline/db', () => ({
+  getDraft: vi.fn(), putDraft: vi.fn(), deleteDraft: vi.fn(),
+  clearSyncStateForWalk: vi.fn(), getMediaByClientParent: vi.fn(async () => []), updateMediaResolvedParentId: vi.fn(),
+}))
+
+vi.mock('@/lib/offline/sync-engine', () => ({ processOutbox: vi.fn() }))
+
+const slot = { id: 'walk-1', locationName: 'Test', walkDate: '2026-10-25', startTime: '08:00', endTime: '10:00', roundName: 'Test' }
+type SaveResult = Awaited<ReturnType<typeof saveDraft>>
+const saved: SaveResult = { success: true, observationId: 'obs-1', sightingIds: [], serverUpdatedAt: '2026-10-25T01:00:00Z' }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(useRouter).mockReturnValue({ push: vi.fn() } as unknown as ReturnType<typeof useRouter>)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  // IndexedDB stand-in: what was put can be read back.
+  let stored: Awaited<ReturnType<typeof getDraft>> = null
+  vi.mocked(putDraft).mockImplementation(async (walkId, data, serverUpdatedAt) => {
+    stored = { walkId, data, serverUpdatedAt: serverUpdatedAt ?? null, lastModified: Date.now() }
+  })
+  vi.mocked(getDraft).mockImplementation(async () => stored)
+  vi.mocked(saveDraft).mockResolvedValue(saved)
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+})
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+async function openEditor(existingObservation: Parameters<typeof ObservationFormClient>[0]['existingObservation'] = null) {
+  render(<ObservationFormClient slot={slot} existingObservation={existingObservation} />)
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
+}
+
+const bar = () => screen.getByRole('toolbar', { name: 'Report actions' })
+const typeNotes = (text: string) =>
+  fireEvent.change(screen.getByPlaceholderText('Any additional observations or notes...'), { target: { value: text } })
+
+// Autosave existed but showed nothing where the volunteer was looking, so they kept tapping Save.
+it('autosaves an edit and shows Saving… then the time it was saved', async () => {
+  let finish: (value: SaveResult) => void = () => {}
+  vi.mocked(saveDraft).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  await openEditor()
+  typeNotes('two adults')
+  await waitFor(() => expect(saveDraft).toHaveBeenCalled(), { timeout: 3000 })
+  expect(within(bar()).getByText('Saving…')).toBeInTheDocument()
+  await act(async () => finish(saved))
+  expect(within(bar()).getByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument()
+})
+
+it('keeps the saved time on screen instead of fading it out', async () => {
+  await openEditor()
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  await within(bar()).findByText(/^Saved \d{2}:\d{2}$/)
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 3200)) })
+  expect(within(bar()).getByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument()
+})
+
+it('says the save is only on this device when offline', async () => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  await openEditor()
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  expect(await within(bar()).findByText(/^Saved locally \d{2}:\d{2}$/)).toBeInTheDocument()
+  expect(saveDraft).not.toHaveBeenCalled()
+})
+
+// A failed silent autosave used to read "Saved locally", hiding that the server never got it.
+it('shows a failed autosave and retries it on tap', async () => {
+  vi.mocked(saveDraft).mockResolvedValueOnce({ error: 'Server unavailable' })
+  await openEditor()
+  typeNotes('two adults')
+  const retry = await within(bar()).findByRole('button', { name: 'Not saved. Tap to retry' }, { timeout: 3000 })
+  fireEvent.click(retry)
+  expect(await within(bar()).findByText(/^Saved \d{2}:\d{2}$/)).toBeInTheDocument()
+  expect(saveDraft).toHaveBeenCalledTimes(2)
+})
+
+it('shows a save that threw as failed instead of saving forever', async () => {
+  vi.mocked(saveDraft).mockRejectedValueOnce(new Error('Failed to fetch'))
+  await openEditor()
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save Now' }))
+  expect(await within(bar()).findByRole('button', { name: 'Not saved. Tap to retry' })).toBeInTheDocument()
+  expect(within(bar()).getByRole('button', { name: 'Save Now' })).toBeEnabled()
+})
+
+it('has one manual save button, named Save Now', async () => {
+  await openEditor()
+  expect(screen.getAllByRole('button', { name: 'Save Now' })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument()
+})
+
+// A device opening a server draft for the first time has nothing local that could conflict.
+it('opens a server draft on a new device without a conflict', async () => {
+  const serverUpdatedAt = '2026-10-25T00:00:00.123456+00:00'
+  vi.mocked(getObservationMeta).mockResolvedValue({ observationId: 'obs-1', updatedAt: serverUpdatedAt, lastUserAgent: 'another device' })
+  await openEditor({
+    id: 'obs-1', walkCompletion: 'COMPLETED', completionComment: null, outcome: 'NOT_SIGHTED',
+    notes: 'from the server', lat: null, lng: null, serverUpdatedAt, media: [], sightings: [],
+  })
+  await waitFor(() => expect(getObservationMeta).toHaveBeenCalled())
+  expect(screen.queryByText('Use server version')).not.toBeInTheDocument()
+})

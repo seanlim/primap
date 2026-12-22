@@ -236,7 +236,7 @@ describe('collapsing sightings', () => {
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:42' } })
     await addSightingWithSpecies('LTM')
 
-    const summary = screen.getByRole('button', { name: /Edit sighting 1/ })
+    const summary = screen.getByRole('button', { name: /^Sighting 1/ })
     expect(summary).toHaveTextContent("Raffles' Banded Langur")
     expect(summary).toHaveTextContent('3')
     expect(summary).toHaveTextContent('07:42')
@@ -247,10 +247,10 @@ describe('collapsing sightings', () => {
     await openEditor()
     await addSightingWithSpecies()
     await addSightingWithSpecies('LTM')
-    fireEvent.click(screen.getByRole('button', { name: /Edit sighting 1/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Sighting 1/ }))
     expect(screen.getAllByRole('combobox')).toHaveLength(1)
     expect(screen.getByRole('combobox')).toHaveValue('RBL')
-    expect(screen.getByRole('button', { name: /Edit sighting 2/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Sighting 2/ })).toBeInTheDocument()
   })
 
   it('collapses a sighting with Done', async () => {
@@ -258,14 +258,28 @@ describe('collapsing sightings', () => {
     await addSightingWithSpecies()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Edit sighting 1/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Sighting 1/ })).toBeInTheDocument()
+  })
+
+  // User decision on #153: the chevron header opens and closes a card; no separate Edit link.
+  it('opens and closes a sighting from its header', async () => {
+    await openEditor()
+    await addSightingWithSpecies()
+    const header = screen.getByRole('button', { name: /^Sighting 1/ })
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(header).not.toHaveTextContent('Edit')
+    fireEvent.click(header)
+    expect(screen.getByRole('combobox')).toHaveValue('RBL')
   })
 
   it('marks a collapsed sighting that still needs required fields', async () => {
     await openEditor()
     await addSightingWithSpecies()
     await addSightingWithSpecies('LTM')
-    expect(screen.getByRole('button', { name: /Edit sighting 1/ })).toHaveTextContent('Incomplete')
+    expect(screen.getByRole('button', { name: /^Sighting 1/ })).toHaveTextContent('Incomplete')
   })
 
   it('opens the sighting that blocks submit', async () => {

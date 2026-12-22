@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2, Loader2 } from 'lucide-react'
+import { Plus, Trash2, Loader2, ChevronDown, ChevronRight } from 'lucide-react'
 import { formatDate } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
@@ -1187,30 +1187,29 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           return (
             <div key={sighting.clientTempId} id={`sighting-${sighting.clientTempId}`} className="border border-gray-200 rounded-xl p-4 scroll-mt-20">
               <div className="flex items-center justify-between gap-3">
-                {expanded ? (
-                  <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(sighting.clientTempId)}
-                    aria-label={`Edit sighting ${index + 1}: ${summary}`}
-                    className="flex-1 min-w-0 text-left"
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                        Sighting #{index + 1}
-                        {incomplete && (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
-                            <span className="w-2 h-2 rounded-full bg-amber-500" />
-                            Incomplete
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-xs font-medium text-green-600">Edit</span>
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(expanded ? null : sighting.clientTempId)}
+                  aria-expanded={expanded}
+                  aria-label={`Sighting ${index + 1}: ${summary}`}
+                  className="flex-1 min-w-0 flex items-start gap-2 text-left"
+                >
+                  {expanded
+                    ? <ChevronDown className="w-4 h-4 mt-0.5 shrink-0 text-gray-500" />
+                    : <ChevronRight className="w-4 h-4 mt-0.5 shrink-0 text-gray-500" />}
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                      Sighting #{index + 1}
+                      {!expanded && incomplete && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                          <span className="w-2 h-2 rounded-full bg-amber-500" />
+                          Incomplete
+                        </span>
+                      )}
                     </span>
-                    <span className="block text-xs text-gray-500 mt-1">{summary}</span>
-                  </button>
-                )}
+                    {!expanded && <span className="block text-xs text-gray-500 mt-1">{summary}</span>}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => requestRemoveSighting(index)}

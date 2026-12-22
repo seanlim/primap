@@ -122,6 +122,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const pendingUploadsRef = useRef(new Set<string>())
   // Sightings whose time is still the add-time default, so a photo's EXIF time may replace it.
   const defaultTimeIdsRef = useRef(new Set<string>())
+  const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const router = useRouter()
 
   const trackUploads = useCallback((count: number, uploaderId: string) => {
@@ -705,6 +706,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const previousTime = sightings.at(-1)?.observedAt.slice(11, 16)
     const clientTempId = crypto.randomUUID()
     defaultTimeIdsRef.current.add(clientTempId)
+    setJustAddedId(clientTempId)
 
     setSightings(prev => [...prev, {
       clientTempId,
@@ -719,6 +721,14 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       media: [],
     }])
   }
+
+  useEffect(() => {
+    if (!justAddedId) return
+    const card = document.getElementById(`sighting-${justAddedId}`)
+    card?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    card?.querySelector('select')?.focus({ preventScroll: true })
+    setJustAddedId(null)
+  }, [justAddedId])
 
   const removeSighting = (index: number) => {
     setSightings(prev => prev.filter((_, i) => i !== index))

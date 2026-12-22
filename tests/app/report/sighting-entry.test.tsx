@@ -181,3 +181,12 @@ it('deletes an empty sighting without asking', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(screen.queryByText('Sighting #1')).not.toBeInTheDocument()
 })
+
+// The new card appeared off-screen below the fold with nothing focused.
+it('focuses the new sighting species after Add Sighting', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  fireEvent.click(screen.getByRole('button', { name: /Add Sighting/ }))
+  const selects = screen.getAllByRole('combobox')
+  await waitFor(() => expect(selects[selects.length - 1]).toHaveFocus())
+})

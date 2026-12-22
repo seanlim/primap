@@ -58,3 +58,33 @@ it('saves an untouched count as empty instead of inventing 1', async () => {
   await addSightingWithSpecies()
   expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0].sightings?.[0].count).toBe('')
 })
+
+const existingSighting = {
+  id: 's-1', species: 'LTM' as const, speciesOther: null, count: '3', observedAt: '2026-10-25T08:10',
+  lat: 0, lng: 0, notes: null, media: [],
+}
+const existingDraft = {
+  id: 'obs-1', walkCompletion: 'COMPLETED' as const, completionComment: null, outcome: 'SIGHTED' as const,
+  notes: null, lat: null, lng: null, serverUpdatedAt: '2026-10-25T00:00:00Z', media: [],
+  sightings: [{ ...existingSighting, id: 's-0', species: 'RBL' as const, lat: 1.35, lng: 103.8 }, existingSighting],
+}
+
+async function openExistingDraft() {
+  render(<ObservationFormClient slot={{ id: 'walk-1', locationName: 'Test', walkDate: '2026-10-25', startTime: '08:00', endTime: '10:00', roundName: 'Test' }} existingObservation={existingDraft} />)
+  await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
+}
+
+// Drafts store a missing location as 0,0 because the columns are NOT NULL.
+it('treats a stored 0,0 location as missing and flags that sighting', async () => {
+  await openExistingDraft()
+  expect(screen.getAllByText(/Location missing/)).toHaveLength(1)
+})
+
+it('names the sighting without a location when submit is blocked', async () => {
+  const { submitObservation } = await import('@/lib/actions/observation-actions')
+  await openExistingDraft()
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Report' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+  expect(await screen.findByText('Sighting #2 (Long-tailed Macaque) needs a GPS location.')).toBeInTheDocument()
+  expect(submitObservation).not.toHaveBeenCalled()
+})

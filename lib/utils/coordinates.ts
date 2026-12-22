@@ -1,5 +1,12 @@
 export type Axis = 'lat' | 'lng'
 
+/** sightings.lat/lng are NOT NULL, so drafts store a not-yet-entered location as 0. */
+export const MISSING_COORDINATE = 0
+
+export function fromStoredCoordinate(value: number): number | null {
+  return value === MISSING_COORDINATE ? null : value
+}
+
 const LIMIT: Record<Axis, number> = { lat: 90, lng: 180 }
 
 const SINGAPORE_BOUNDS = { minLat: 1.15, maxLat: 1.48, minLng: 103.6, maxLng: 104.1 }

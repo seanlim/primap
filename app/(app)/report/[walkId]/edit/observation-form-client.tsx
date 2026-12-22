@@ -16,6 +16,7 @@ import { getDraft, putDraft, deleteDraft, clearSyncStateForWalk, getMediaByClien
 import { processOutbox } from '@/lib/offline/sync-engine'
 import { type SightingForm } from '@/lib/types/observation'
 import { DEFAULT_MAX_MEDIA_PER_REPORT } from '@/lib/constants/settings'
+import { MISSING_COORDINATE, fromStoredCoordinate } from '@/lib/utils/coordinates'
 
 interface Props {
   slot: {
@@ -66,6 +67,11 @@ const SPECIES_OPTIONS = [
   { value: 'OTHER', label: 'Other (specify)' },
 ]
 
+function speciesLabel(sighting: SightingForm) {
+  if (sighting.species === 'OTHER') return sighting.speciesOther.trim() || 'Other'
+  return SPECIES_OPTIONS.find(o => o.value === sighting.species)?.label ?? sighting.species
+}
+
 export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_MEDIA_PER_REPORT, members = [], canMarkAttendance = false, existingObservation }: Props) {
   const [walkCompletion, setWalkCompletion] = useState(existingObservation?.walkCompletion ?? 'PARTIAL')
   const [completionComment, setCompletionComment] = useState(existingObservation?.completionComment ?? '')
@@ -82,8 +88,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       speciesOther: s.speciesOther || '',
       count: s.count,
       observedAt: s.observedAt || '',
-      lat: s.lat,
-      lng: s.lng,
+      lat: fromStoredCoordinate(s.lat),
+      lng: fromStoredCoordinate(s.lng),
       notes: s.notes || '',
       media: s.media || [],
     })) ?? []
@@ -238,8 +244,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
             speciesOther: s.speciesOther || '',
             count: s.count,
             observedAt: s.observedAt || '',
-            lat: s.lat,
-            lng: s.lng,
+            lat: fromStoredCoordinate(s.lat),
+            lng: fromStoredCoordinate(s.lng),
             notes: s.notes || '',
             media: s.media || [],
           })),
@@ -316,8 +322,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         species_other: s.speciesOther || undefined,
         count: s.count,
         observed_at: s.observedAt || undefined,
-        lat: s.lat || 0,
-        lng: s.lng || 0,
+        lat: s.lat ?? MISSING_COORDINATE,
+        lng: s.lng ?? MISSING_COORDINATE,
         notes: s.notes || undefined,
       })),
       userAgent: navigator.userAgent,
@@ -523,8 +529,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         speciesOther: s.speciesOther || '',
         count: s.count,
         observedAt: s.observedAt || '',
-        lat: s.lat,
-        lng: s.lng,
+        lat: fromStoredCoordinate(s.lat),
+        lng: fromStoredCoordinate(s.lng),
         notes: s.notes || '',
         media: s.media || [],
       }))
@@ -724,8 +730,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
       species_other: s.speciesOther || undefined,
       count: s.count,
       observed_at: s.observedAt || undefined,
-      lat: s.lat || 0,
-      lng: s.lng || 0,
+      lat: s.lat ?? MISSING_COORDINATE,
+      lng: s.lng ?? MISSING_COORDINATE,
       notes: s.notes || undefined,
     }))
   }
@@ -870,6 +876,17 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const otherWithoutName = sightings.find(s => s.species === 'OTHER' && !s.speciesOther.trim())
     if (otherWithoutName) {
       setError('Species name is required when "Other" is selected.')
+      setShowSubmitDialog(false)
+      setSaving(false)
+      setSubmitting(false)
+      return
+    }
+
+    const unlocatedIndex = sightings.findIndex(s => s.species && (s.lat == null || s.lng == null))
+    if (unlocatedIndex >= 0) {
+      const unlocated = sightings[unlocatedIndex]
+      setError(`Sighting #${unlocatedIndex + 1} (${speciesLabel(unlocated)}) needs a GPS location.`)
+      document.getElementById(`sighting-${unlocated.clientTempId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       setShowSubmitDialog(false)
       setSaving(false)
       setSubmitting(false)
@@ -1076,7 +1093,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
         )}
 
         {sightings.map((sighting, index) => (
-          <div key={sighting.clientTempId} className="border border-gray-200 rounded-xl p-4 space-y-3">
+          <div key={sighting.clientTempId} id={`sighting-${sighting.clientTempId}`} className="border border-gray-200 rounded-xl p-4 space-y-3 scroll-mt-20">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
               <button
@@ -1155,6 +1172,11 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                       updateSighting(index, 'lng', newLng)
                     }}
                   />
+                  {(sighting.lat == null || sighting.lng == null) && (
+                    <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-2">
+                      Location missing. Enter coordinates or tap the map before submitting.
+                    </p>
+                  )}
                 </div>
 
                 <div>

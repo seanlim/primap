@@ -251,7 +251,7 @@ export async function submitObservation(observationId: string, walkId: string) {
 
   const { data: obs, error: readError } = await supabase
     .from('observations')
-    .select('id, updated_at, walk_completion, outcome, lat, lng, sightings(lat, lng, species, species_other)')
+    .select('id, updated_at, walk_completion, outcome, lat, lng, sightings(*)')
     .eq('id', observationId)
     .eq('slot_id', walkId)
     .eq('status', 'DRAFT')
@@ -269,6 +269,9 @@ export async function submitObservation(observationId: string, walkId: string) {
     for (const sighting of obs.sightings) {
       if (!sighting.lat || !sighting.lng) {
         return { error: 'GPS location is required for each sighting.' }
+      }
+      if (!sighting.count?.trim()) {
+        return { error: 'Count is required for each sighting.' }
       }
       if (sighting.species === 'OTHER' && !sighting.species_other?.trim()) {
         return { error: 'Species name is required when "Other" is selected.' }

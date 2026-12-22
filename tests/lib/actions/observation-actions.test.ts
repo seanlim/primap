@@ -560,7 +560,7 @@ describe('observation-actions', () => {
       id: observationId, slot_id: walkId, status: 'DRAFT',
       walk_completion: 'COMPLETED', outcome: 'SIGHTED',
       lat: 1.35, lng: 103.82, updated_at: '2026-10-24T12:00:00Z',
-      sightings: [{ species: 'RBL', species_other: null, lat: 1.36, lng: 103.83 }],
+      sightings: [{ species: 'RBL', species_other: null, count: '2', lat: 1.36, lng: 103.83 }],
     }
 
     beforeEach(() => {
@@ -697,6 +697,8 @@ describe('observation-actions', () => {
       [{ outcome: null }, 'Outcome is required.'],
       [{ sightings: [] }, 'At least one sighting is required when outcome is Sighted.'],
       [{ sightings: [{ lat: 0, lng: 1 }] }, 'GPS location is required for each sighting.'],
+      [{ sightings: [{ lat: 1, lng: 2, species: 'RBL', count: '' }] }, 'Count is required for each sighting.'],
+      [{ sightings: [{ lat: 1, lng: 2, species: 'RBL', count: '  ' }] }, 'Count is required for each sighting.'],
       [{ sightings: [{ lat: 1, lng: null }] }, 'GPS location is required for each sighting.'],
       [{ outcome: 'NOT_SIGHTED', lat: null }, 'GPS location is required for Not Sighted reports.'],
       [{ outcome: 'NOT_SIGHTED', lng: 0 }, 'GPS location is required for Not Sighted reports.'],
@@ -709,7 +711,7 @@ describe('observation-actions', () => {
 
     it.each([null, '', ' ', '\t\n', '\u00a0', '\u2003', '\ufeff'])('rejects blank Other species names: %j', async name => {
       methods.single.mockResolvedValue({ data: {
-        ...draft, sightings: [{ lat: 1, lng: 2, species: 'OTHER', species_other: name }],
+        ...draft, sightings: [{ lat: 1, lng: 2, count: '1', species: 'OTHER', species_other: name }],
       }, error: null })
       expect(await submitObservation(observationId, walkId)).toEqual({ error: 'Species name is required when "Other" is selected.' })
       expect(methods.update).not.toHaveBeenCalled()
@@ -717,7 +719,7 @@ describe('observation-actions', () => {
 
     it('accepts a named Other sighting', async () => {
       methods.single.mockResolvedValue({ data: {
-        ...draft, sightings: [{ lat: 1, lng: 2, species: 'OTHER', species_other: ' Langur ' }],
+        ...draft, sightings: [{ lat: 1, lng: 2, count: '1', species: 'OTHER', species_other: ' Langur ' }],
       }, error: null })
       expect(await submitObservation(observationId, walkId)).toEqual({ success: true })
     })

@@ -106,7 +106,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       clientTempId: crypto.randomUUID(),
       species: '',
       speciesOther: '',
-      count: '1',
+      count: '',
       observedAt: '',
       lat: null,
       lng: null,
@@ -131,6 +131,10 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
       for (const s of sightings.filter(s => s.species)) {
         if (!s.lat || !s.lng) {
           setError('GPS location is required for each sighting.')
+          return
+        }
+        if (!s.count.trim()) {
+          setError('Count is required for each sighting.')
           return
         }
         if (s.species === 'OTHER' && !s.speciesOther.trim()) {
@@ -165,7 +169,7 @@ export function AdminEditFormClient({ slot, observation, maxMediaPerReport }: Pr
         id: s.id,
         species: s.species as 'RBL' | 'LTM' | 'DUSKY' | 'OTHER',
         species_other: s.speciesOther || undefined,
-        count: s.count || '1',
+        count: s.count,
         observed_at: s.observedAt || undefined,
         lat: s.lat || 0,
         lng: s.lng || 0,

@@ -11,7 +11,8 @@ interface LocationPickerProps {
   lng?: number | null;
   /** Accuracy in metres of the stored location's GPS fix; null when typed or map-tapped. */
   accuracy?: number | null;
-  onLocationChange: (lat: number, lng: number, accuracy: number | null) => void;
+  /** Called with nulls when a coordinate field is emptied. */
+  onLocationChange: (lat: number | null, lng: number | null, accuracy: number | null) => void;
   className?: string;
   /** Whether the picker is on screen; GPS is only watched while it is. */
   active?: boolean;
@@ -118,11 +119,12 @@ export function LocationPicker({
   }));
 
   // Reflect locations set by a map tap or geolocation, but leave the fields
-  // alone when they already parse to the incoming value (mid-typing).
+  // alone when they already parse to the incoming value (mid-typing) or the
+  // location was cleared, so the other field keeps what was typed.
   useEffect(() => {
     setText((current) => ({
-      lat: parseCoordinate(current.lat, "lat") === (lat ?? null) ? current.lat : formatCoordinate(lat),
-      lng: parseCoordinate(current.lng, "lng") === (lng ?? null) ? current.lng : formatCoordinate(lng),
+      lat: lat == null || parseCoordinate(current.lat, "lat") === lat ? current.lat : formatCoordinate(lat),
+      lng: lng == null || parseCoordinate(current.lng, "lng") === lng ? current.lng : formatCoordinate(lng),
     }));
   }, [lat, lng]);
 
@@ -131,6 +133,7 @@ export function LocationPicker({
     const nextLat = parseCoordinate(next.lat, "lat");
     const nextLng = parseCoordinate(next.lng, "lng");
     if (nextLat !== null && nextLng !== null) setManualLocation(nextLat, nextLng);
+    else if (hasCoords && (!next.lat.trim() || !next.lng.trim())) onLocationChange(null, null, null);
   };
 
   const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {

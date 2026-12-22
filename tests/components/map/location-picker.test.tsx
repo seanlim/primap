@@ -150,3 +150,13 @@ it('watches GPS only while its sighting is open', () => {
   rerender(<LocationPicker lat={null} lng={null} active={false} onLocationChange={vi.fn()} />)
   expect(clearWatch).toHaveBeenCalledWith(7)
 })
+
+// User decision: a blank coordinate field means no location, not the old one kept out of sight.
+it('clears the location when a coordinate field is emptied', () => {
+  const onLocationChange = vi.fn()
+  const { rerender } = render(<LocationPicker lat={1.35252} lng={103.82039} onLocationChange={onLocationChange} />)
+  fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '' } })
+  expect(onLocationChange).toHaveBeenLastCalledWith(null, null, null)
+  rerender(<LocationPicker lat={null} lng={null} onLocationChange={onLocationChange} />)
+  expect(screen.getByLabelText('Longitude')).toHaveValue('103.82039')
+})

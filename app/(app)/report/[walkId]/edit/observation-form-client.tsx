@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Loader2 } from 'lucide-react'
-import { formatDate, toLocalDateString } from '@/lib/utils/format-date'
+import { formatDate } from '@/lib/utils/format-date'
 import { saveDraft, submitObservation, getMediaBySightingIds, getObservationMeta, getObservationFull } from '@/lib/actions/observation-actions'
 import { LocationPicker } from '@/components/map/location-picker'
 import { ReportMediaBudgetProvider } from '@/components/report/report-media-budget'
@@ -115,6 +115,8 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const wasOfflineRef = useRef(false)
   const leavingRef = useRef(false)
   const pendingUploadsRef = useRef(new Set<string>())
+  // Sightings whose time is still the add-time default, so a photo's EXIF time may replace it.
+  const defaultTimeIdsRef = useRef(new Set<string>())
   const router = useRouter()
 
   const trackUploads = useCallback((count: number, uploaderId: string) => {
@@ -690,18 +692,21 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- SIGHTING MANAGEMENT ---
+  const onWalkDate = (time: string) => (time ? `${slot.walkDate}T${time}` : '')
+
   const addSighting = () => {
     const now = new Date()
-    const hh = String(now.getHours()).padStart(2, '0')
-    const min = String(now.getMinutes()).padStart(2, '0')
-    const currentTime = `${toLocalDateString(now)}T${hh}:${min}`
+    const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    const previousTime = sightings.at(-1)?.observedAt.slice(11, 16)
+    const clientTempId = crypto.randomUUID()
+    defaultTimeIdsRef.current.add(clientTempId)
 
     setSightings(prev => [...prev, {
-      clientTempId: crypto.randomUUID(),
+      clientTempId,
       species: '',
       speciesOther: '',
       count: '',
-      observedAt: currentTime,
+      observedAt: onWalkDate(previousTime || nowTime),
       lat: null,
       lng: null,
       locationAccuracyM: null,
@@ -1171,11 +1176,15 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">Time</label>
+                    <label htmlFor={`time-${sighting.clientTempId}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
                     <input
-                      type="datetime-local"
-                      value={sighting.observedAt}
-                      onChange={(e) => updateSighting(index, 'observedAt', e.target.value)}
+                      id={`time-${sighting.clientTempId}`}
+                      type="time"
+                      value={sighting.observedAt.slice(11, 16)}
+                      onChange={(e) => {
+                        defaultTimeIdsRef.current.delete(sighting.clientTempId)
+                        updateSighting(index, 'observedAt', onWalkDate(e.target.value))
+                      }}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                     />
                   </div>
@@ -1229,8 +1238,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
                       }
                     }}
                     onExifDatetime={(datetime) => {
-                      if (!sighting.observedAt) {
-                        updateSighting(index, 'observedAt', datetime)
+                      if (!sighting.observedAt || defaultTimeIdsRef.current.has(sighting.clientTempId)) {
+                        defaultTimeIdsRef.current.delete(sighting.clientTempId)
+                        updateSighting(index, 'observedAt', onWalkDate(datetime.slice(11, 16)))
                       }
                     }}
                     offline={!isOnline}

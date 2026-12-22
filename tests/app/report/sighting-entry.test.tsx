@@ -22,7 +22,11 @@ vi.mock('@/components/map/location-picker', () => ({
     <button type="button" onClick={() => onLocationChange(1.36, 103.81, 6)}>Stub GPS lock</button>
   ),
 }))
-vi.mock('@/components/report/media-uploader', () => ({ MediaUploader: () => null }))
+vi.mock('@/components/report/media-uploader', () => ({
+  MediaUploader: ({ onExifDatetime }: { onExifDatetime?: (datetime: string) => void }) => (
+    <button type="button" onClick={() => onExifDatetime?.('2026-10-26T07:42')}>Stub photo taken 07:42</button>
+  ),
+}))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -107,4 +111,43 @@ it('saves the accuracy of a locked walk location for a Not Sighted report', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Stub GPS lock' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
   await waitFor(() => expect(vi.mocked(saveDraft).mock.calls.at(-1)?.[0]).toMatchObject({ lat: 1.36, lng: 103.81, locationAccuracyM: 6 }))
+})
+
+function lastSavedSighting(index: number) {
+  return vi.mocked(saveDraft).mock.calls.at(-1)?.[0].sightings?.[index]
+}
+
+// Volunteers scrolled a full date wheel for every sighting; the date is the walk's.
+it('asks only for a time and stores it on the walk date', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  const time = screen.getByLabelText('Time')
+  expect(time).toHaveAttribute('type', 'time')
+  fireEvent.change(time, { target: { value: '08:15' } })
+  await waitFor(() => expect(lastSavedSighting(0)?.observed_at).toBe('2026-10-25T08:15'), { timeout: 3000 })
+})
+
+it('starts the next sighting at the previous sighting time', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:40' } })
+  await addSightingWithSpecies('LTM')
+  const times = screen.getAllByLabelText('Time')
+  expect(times[1]).toHaveValue('07:40')
+})
+
+it('takes the photo time while the time is still the default', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  fireEvent.click(screen.getByRole('button', { name: 'Stub photo taken 07:42' }))
+  expect(screen.getByLabelText('Time')).toHaveValue('07:42')
+  await waitFor(() => expect(lastSavedSighting(0)?.observed_at).toBe('2026-10-25T07:42'), { timeout: 3000 })
+})
+
+it('keeps a time the volunteer typed when a photo is added', async () => {
+  await openEditor()
+  await addSightingWithSpecies()
+  fireEvent.change(screen.getByLabelText('Time'), { target: { value: '09:05' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Stub photo taken 07:42' }))
+  expect(screen.getByLabelText('Time')).toHaveValue('09:05')
 })

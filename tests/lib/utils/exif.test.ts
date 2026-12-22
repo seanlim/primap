@@ -36,7 +36,7 @@ describe('extractExifData', () => {
 
   it('extracts GPS and DateTimeOriginal from image with valid EXIF', async () => {
     mockGps.mockResolvedValue({ latitude: 1.3521, longitude: 103.8198 })
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-06-15T10:30:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 5, 15, 10, 30) })
 
     const result = await extractExifData(makeImageFile())
 
@@ -58,7 +58,7 @@ describe('extractExifData', () => {
 
   it('extracts date when GPS is unavailable', async () => {
     mockGps.mockResolvedValue(null as never)
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-06-15T10:30:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 5, 15, 10, 30) })
 
     const result = await extractExifData(makeImageFile())
 
@@ -89,7 +89,7 @@ describe('extractExifData', () => {
 
   it('continues to date extraction when GPS extraction throws', async () => {
     mockGps.mockRejectedValue(new Error('GPS parse error'))
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-01-01T08:00:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 0, 1, 8, 0) })
 
     const result = await extractExifData(makeImageFile())
 
@@ -129,7 +129,7 @@ describe('extractExifData', () => {
 
   it('returns null datetime when exifr.gps returns null', async () => {
     mockGps.mockResolvedValue(null as never)
-    mockParse.mockResolvedValue({ DateTimeOriginal: new Date('2025-03-10T12:00:00Z') })
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2025, 2, 10, 12, 0) })
 
     const result = await extractExifData(makeImageFile())
 
@@ -146,4 +146,18 @@ describe('extractExifData', () => {
 
     expect(result.datetime).toBeNull()
   })
+})
+
+// exifr reads DateTimeOriginal as device-local time; toISOString shifted SGT photos 8 h back.
+it('keeps the camera wall-clock time in Singapore', async () => {
+  const originalTz = process.env.TZ
+  process.env.TZ = 'Asia/Singapore'
+  try {
+    mockGps.mockResolvedValue(null as never)
+    mockParse.mockResolvedValue({ DateTimeOriginal: new Date(2026, 11, 22, 9, 30) })
+    const result = await extractExifData(makeImageFile())
+    expect(result.datetime).toBe('2026-12-22T09:30')
+  } finally {
+    process.env.TZ = originalTz
+  }
 })

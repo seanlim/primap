@@ -12,7 +12,7 @@ import { MediaUploader, type MediaItem } from '@/components/report/media-uploade
 import { StepIndicator } from '@/components/report/step-indicator'
 import { SlotAttendanceCard, type AttendanceMember } from '@/components/report/slot-attendance-card'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
-import { sightingHasData } from '@/lib/utils/sighting'
+import { sightingHasData, sightingProblem } from '@/lib/utils/sighting'
 import { getSpeciesDisplayName } from '@/lib/constants/species'
 import { Breadcrumb } from '@/components/ui/breadcrumb'
 import { getDraft, putDraft, deleteDraft, clearSyncStateForWalk, getMediaByClientParent, updateMediaResolvedParentId } from '@/lib/offline/db'
@@ -77,6 +77,19 @@ function speciesLabel(sighting: SightingForm) {
   return SPECIES_OPTIONS.find(o => o.value === sighting.species)?.label ?? sighting.species
 }
 
+function sightingSummary(sighting: SightingForm) {
+  const location = sighting.locationAccuracyM !== null
+    ? `GPS ±${Math.round(sighting.locationAccuracyM)} m`
+    : sighting.lat !== null && sighting.lng !== null ? 'GPS set' : 'No GPS'
+  return [
+    sighting.species ? speciesLabel(sighting) : 'No species',
+    sighting.count.trim() && `Count ${sighting.count.trim()}`,
+    sighting.observedAt.slice(11, 16),
+    location,
+    sighting.media.length > 0 && `${sighting.media.length} photo${sighting.media.length === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(' · ')
+}
+
 export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_MEDIA_PER_REPORT, members = [], canMarkAttendance = false, existingObservation }: Props) {
   const [walkCompletion, setWalkCompletion] = useState(existingObservation?.walkCompletion ?? 'PARTIAL')
   const [completionComment, setCompletionComment] = useState(existingObservation?.completionComment ?? '')
@@ -102,6 +115,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     })) ?? []
   )
   const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(
+    () => sightings.find(s => !s.species || sightingProblem(s))?.clientTempId ?? null
+  )
   const pendingDelete = pendingDeleteIndex === null ? undefined : sightings[pendingDeleteIndex]
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -707,6 +723,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const clientTempId = crypto.randomUUID()
     defaultTimeIdsRef.current.add(clientTempId)
     setJustAddedId(clientTempId)
+    setExpandedId(clientTempId)
 
     setSightings(prev => [...prev, {
       clientTempId,
@@ -915,21 +932,12 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     const hasSightingsNow = validSightings.length > 0
     const outcome = hasSightingsNow ? 'SIGHTED' : 'NOT_SIGHTED'
 
-    // Client-side validation for OTHER species
-    const otherWithoutName = sightings.find(s => s.species === 'OTHER' && !s.speciesOther.trim())
-    if (otherWithoutName) {
-      setError('Species name is required when "Other" is selected.')
-      setShowSubmitDialog(false)
-      setSaving(false)
-      setSubmitting(false)
-      return
-    }
-
-    const unlocatedIndex = sightings.findIndex(s => s.species && (s.lat == null || s.lng == null))
-    if (unlocatedIndex >= 0) {
-      const unlocated = sightings[unlocatedIndex]
-      setError(`Sighting #${unlocatedIndex + 1} (${speciesLabel(unlocated)}) needs a GPS location.`)
-      document.getElementById(`sighting-${unlocated.clientTempId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const blockedIndex = sightings.findIndex(s => sightingProblem(s) !== null)
+    if (blockedIndex >= 0) {
+      const blocked = sightings[blockedIndex]
+      setError(`Sighting #${blockedIndex + 1} (${speciesLabel(blocked)}) needs ${sightingProblem(blocked)}.`)
+      setExpandedId(blocked.clientTempId)
+      document.getElementById(`sighting-${blocked.clientTempId}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
       setShowSubmitDialog(false)
       setSaving(false)
       setSubmitting(false)
@@ -1128,141 +1136,180 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
           </p>
         )}
 
-        {sightings.map((sighting, index) => (
-          <div key={sighting.clientTempId} id={`sighting-${sighting.clientTempId}`} className="border border-gray-200 rounded-xl p-4 space-y-3 scroll-mt-20">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
-              <button
-                type="button"
-                onClick={() => requestRemoveSighting(index)}
-                aria-label={`Delete sighting ${index + 1}`}
-                className="-m-3.5 p-3.5 text-red-400 hover:text-red-600"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">Species *</label>
-              <select
-                value={sighting.species}
-                onChange={(e) => updateSighting(index, 'species', e.target.value)}
-                className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
-              >
-                <option value="">Select species...</option>
-                {SPECIES_OPTIONS.map(s => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
-            </div>
-
-            {sighting.species === 'OTHER' && (
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Species Name *</label>
-                <input
-                  type="text"
-                  value={sighting.speciesOther}
-                  onChange={(e) => updateSighting(index, 'speciesOther', e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                  placeholder="Enter species name..."
-                />
+        {sightings.map((sighting, index) => {
+          const expanded = expandedId === sighting.clientTempId
+          const incomplete = !sighting.species || sightingProblem(sighting) !== null
+          const summary = sightingSummary(sighting)
+          return (
+            <div key={sighting.clientTempId} id={`sighting-${sighting.clientTempId}`} className="border border-gray-200 rounded-xl p-4 scroll-mt-20">
+              <div className="flex items-center justify-between gap-3">
+                {expanded ? (
+                  <span className="text-sm font-medium text-gray-700">Sighting #{index + 1}</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(sighting.clientTempId)}
+                    aria-label={`Edit sighting ${index + 1}: ${summary}`}
+                    className="flex-1 min-w-0 text-left"
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                        Sighting #{index + 1}
+                        {incomplete && (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                            <span className="w-2 h-2 rounded-full bg-amber-500" />
+                            Incomplete
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-xs font-medium text-green-600">Edit</span>
+                    </span>
+                    <span className="block text-xs text-gray-500 mt-1">{summary}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => requestRemoveSighting(index)}
+                  aria-label={`Delete sighting ${index + 1}`}
+                  className="-m-3.5 p-3.5 text-red-400 hover:text-red-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
-            )}
 
-            {sighting.species && autoSavingIndexes.has(index) && (
-              <div className="flex items-center justify-center py-4">
-                <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
-              </div>
-            )}
+              <div hidden={!expanded} className="mt-3 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Species *</label>
+                  <select
+                    value={sighting.species}
+                    onChange={(e) => updateSighting(index, 'species', e.target.value)}
+                    className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
+                  >
+                    <option value="">Select species...</option>
+                    {SPECIES_OPTIONS.map(s => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
 
-            {sighting.species && !autoSavingIndexes.has(index) && (
-              <>
-                <div className="grid grid-cols-2 gap-3">
+                {sighting.species === 'OTHER' && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">Count *</label>
+                    <label className="block text-xs font-medium text-gray-500 mb-1">Species Name *</label>
                     <input
                       type="text"
-                      value={sighting.count}
-                      onChange={(e) => updateSighting(index, 'count', e.target.value)}
+                      value={sighting.speciesOther}
+                      onChange={(e) => updateSighting(index, 'speciesOther', e.target.value)}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                      placeholder="e.g. 3, 5-8, Unknown"
+                      placeholder="Enter species name..."
                     />
                   </div>
-                  <div>
-                    <label htmlFor={`time-${sighting.clientTempId}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
-                    <TimeInput
-                      id={`time-${sighting.clientTempId}`}
-                      value={sighting.observedAt.slice(11, 16)}
-                      onChange={(time) => {
-                        defaultTimeIdsRef.current.delete(sighting.clientTempId)
-                        updateSighting(index, 'observedAt', onWalkDate(time))
-                      }}
-                      className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                    />
+                )}
+
+                {sighting.species && autoSavingIndexes.has(index) && (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader2 className="w-5 h-5 text-gray-400 animate-spin" />
                   </div>
-                </div>
+                )}
 
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">GPS Location *</label>
-                  <LocationPicker
-                    lat={sighting.lat}
-                    lng={sighting.lng}
-                    accuracy={sighting.locationAccuracyM}
-                    onLocationChange={(newLat, newLng, accuracy) => {
-                      updateSighting(index, 'lat', newLat)
-                      updateSighting(index, 'lng', newLng)
-                      updateSighting(index, 'locationAccuracyM', accuracy)
-                    }}
-                  />
-                  {(sighting.lat == null || sighting.lng == null) && (
-                    <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-2">
-                      Location missing. Lock a GPS fix or enter coordinates before submitting.
-                    </p>
-                  )}
-                </div>
+                {sighting.species && !autoSavingIndexes.has(index) && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 mb-1">Count *</label>
+                        <input
+                          type="text"
+                          value={sighting.count}
+                          onChange={(e) => updateSighting(index, 'count', e.target.value)}
+                          className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                          placeholder="e.g. 3, 5-8, Unknown"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`time-${sighting.clientTempId}`} className="block text-xs font-medium text-gray-500 mb-1">Time</label>
+                        <TimeInput
+                          id={`time-${sighting.clientTempId}`}
+                          value={sighting.observedAt.slice(11, 16)}
+                          onChange={(time) => {
+                            defaultTimeIdsRef.current.delete(sighting.clientTempId)
+                            updateSighting(index, 'observedAt', onWalkDate(time))
+                          }}
+                          className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Notes</label>
-                  <textarea
-                    value={sighting.notes}
-                    onChange={(e) => updateSighting(index, 'notes', e.target.value)}
-                    rows={2}
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-green-500"
-                    placeholder="Describe behaviors and counts by age group (e.g. 2 adults, 1 juvenile, 1 infant)..."
-                  />
-                </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-500 mb-1">GPS Location *</label>
+                      <LocationPicker
+                        lat={sighting.lat}
+                        lng={sighting.lng}
+                        accuracy={sighting.locationAccuracyM}
+                        onLocationChange={(newLat, newLng, accuracy) => {
+                          updateSighting(index, 'lat', newLat)
+                          updateSighting(index, 'lng', newLng)
+                          updateSighting(index, 'locationAccuracyM', accuracy)
+                        }}
+                      />
+                      {(sighting.lat == null || sighting.lng == null) && (
+                        <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-lg mt-2">
+                          Location missing. Lock a GPS fix or enter coordinates before submitting.
+                        </p>
+                      )}
+                    </div>
 
-                {/* Media for this sighting */}
-                <div>
-                  <MediaUploader
-                    label="Photos"
-                    parentType="sighting"
-                    parentId={sighting.id ?? null}
-                    clientParentId={sighting.clientTempId}
-                    existingMedia={sighting.media}
-                    onUploadingChange={trackUploads}
-                    onMediaChange={media => setSightings(prev => prev.map(s => s.clientTempId === sighting.clientTempId && s.media !== media ? { ...s, media } : s))}
-                    maxFiles={maxMediaPerReport}
-                    onExifGps={(exifLat, exifLng) => {
-                      if (!sighting.lat && !sighting.lng) {
-                        updateSighting(index, 'lat', exifLat)
-                        updateSighting(index, 'lng', exifLng)
-                      }
-                    }}
-                    onExifDatetime={(datetime) => {
-                      if (!sighting.observedAt || defaultTimeIdsRef.current.has(sighting.clientTempId)) {
-                        defaultTimeIdsRef.current.delete(sighting.clientTempId)
-                        updateSighting(index, 'observedAt', onWalkDate(datetime.slice(11, 16)))
-                      }
-                    }}
-                    offline={!isOnline}
-                    syncKey={mediaSyncKey}
-                  />
+                    <div>
+                      <label className="block text-xs font-medium text-gray-500 mb-1">Notes</label>
+                      <textarea
+                        value={sighting.notes}
+                        onChange={(e) => updateSighting(index, 'notes', e.target.value)}
+                        rows={2}
+                        className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-green-500"
+                        placeholder="Describe behaviors and counts by age group (e.g. 2 adults, 1 juvenile, 1 infant)..."
+                      />
+                    </div>
+
+                    {/* Media for this sighting */}
+                    <div>
+                      <MediaUploader
+                        label="Photos"
+                        parentType="sighting"
+                        parentId={sighting.id ?? null}
+                        clientParentId={sighting.clientTempId}
+                        existingMedia={sighting.media}
+                        onUploadingChange={trackUploads}
+                        onMediaChange={media => setSightings(prev => prev.map(s => s.clientTempId === sighting.clientTempId && s.media !== media ? { ...s, media } : s))}
+                        maxFiles={maxMediaPerReport}
+                        onExifGps={(exifLat, exifLng) => {
+                          if (!sighting.lat && !sighting.lng) {
+                            updateSighting(index, 'lat', exifLat)
+                            updateSighting(index, 'lng', exifLng)
+                          }
+                        }}
+                        onExifDatetime={(datetime) => {
+                          if (!sighting.observedAt || defaultTimeIdsRef.current.has(sighting.clientTempId)) {
+                            defaultTimeIdsRef.current.delete(sighting.clientTempId)
+                            updateSighting(index, 'observedAt', onWalkDate(datetime.slice(11, 16)))
+                          }
+                        }}
+                        offline={!isOnline}
+                        syncKey={mediaSyncKey}
+                      />
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(null)}
+                    className="px-3 py-1.5 text-sm font-medium text-green-600 hover:text-green-700"
+                  >
+                    Done
+                  </button>
                 </div>
-              </>
-            )}
-          </div>
-        ))}
+              </div>
+            </div>
+          )
+        })}
 
         <button
           type="button"

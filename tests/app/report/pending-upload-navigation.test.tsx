@@ -43,7 +43,7 @@ async function openEditor(sightingCount = 0) {
     }}
   /></>)
   await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
-  await screen.findAllByRole('button', { name: 'Add Photos' })
+  await screen.findAllByRole('button', { name: 'Add Photos', hidden: true })
   return container.querySelectorAll<HTMLInputElement>('input[type=file]')
 }
 function departure() {

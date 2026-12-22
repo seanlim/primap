@@ -190,3 +190,58 @@ it('focuses the new sighting species after Add Sighting', async () => {
   const selects = screen.getAllByRole('combobox')
   await waitFor(() => expect(selects[selects.length - 1]).toHaveFocus())
 })
+
+// One full card per sighting made a 3-sighting report about five phone screens long.
+describe('collapsing sightings', () => {
+  it('collapses the previous sighting into a summary when adding another', async () => {
+    await openEditor()
+    const count = await addSightingWithSpecies()
+    fireEvent.change(count, { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:42' } })
+    await addSightingWithSpecies('LTM')
+
+    const summary = screen.getByRole('button', { name: /Edit sighting 1/ })
+    expect(summary).toHaveTextContent("Raffles' Banded Langur")
+    expect(summary).toHaveTextContent('3')
+    expect(summary).toHaveTextContent('07:42')
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
+  })
+
+  it('expands one sighting at a time', async () => {
+    await openEditor()
+    await addSightingWithSpecies()
+    await addSightingWithSpecies('LTM')
+    fireEvent.click(screen.getByRole('button', { name: /Edit sighting 1/ }))
+    expect(screen.getAllByRole('combobox')).toHaveLength(1)
+    expect(screen.getByRole('combobox')).toHaveValue('RBL')
+    expect(screen.getByRole('button', { name: /Edit sighting 2/ })).toBeInTheDocument()
+  })
+
+  it('collapses a sighting with Done', async () => {
+    await openEditor()
+    await addSightingWithSpecies()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Edit sighting 1/ })).toBeInTheDocument()
+  })
+
+  it('marks a collapsed sighting that still needs required fields', async () => {
+    await openEditor()
+    await addSightingWithSpecies()
+    await addSightingWithSpecies('LTM')
+    expect(screen.getByRole('button', { name: /Edit sighting 1/ })).toHaveTextContent('Incomplete')
+  })
+
+  it('opens the sighting that blocks submit', async () => {
+    const { submitObservation } = await import('@/lib/actions/observation-actions')
+    await openEditor()
+    await addSightingWithSpecies()
+    fireEvent.click(screen.getByRole('button', { name: 'Stub GPS lock' }))
+    await addSightingWithSpecies('LTM')
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Report' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit' }))
+    expect(await screen.findByText("Sighting #1 (Raffles' Banded Langur) needs a count.")).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveValue('RBL')
+    expect(submitObservation).not.toHaveBeenCalled()
+  })
+})

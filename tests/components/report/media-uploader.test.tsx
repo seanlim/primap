@@ -39,7 +39,6 @@ it.each([
   [false, 'video/webm'], [true, 'video/webm'],
   [false, 'video/mp4'], [true, 'video/mp4'],
   [false, 'video/quicktime'], [true, 'video/quicktime'],
-  [false, 'image/heic'], [true, 'image/heic'],
 ] as const)('rejects unsupported files without uploading or queuing (offline=%s, type=%s)', async (offline, type) => {
   fireEvent.change(picker(offline), { target: { files: [new File(['data'], 'test', { type })] } })
   await screen.findByText(/unsupported.*format/i)
@@ -186,5 +185,41 @@ describe('using a photo time and location', () => {
     await screen.findByText('07:42 · no location')
     fireEvent.click(screen.getByRole('button', { name: 'Remove first.jpg' }))
     await waitFor(() => expect(screen.queryByText('07:42 · no location')).not.toBeInTheDocument())
+  })
+})
+
+// Photos could only be added through the file picker; a file dragged onto the page was ignored.
+describe('dropping photos', () => {
+  beforeEach(() => { vi.mocked(getMediaByClientParent).mockResolvedValue([]) })
+  const zone = () => screen.getByRole('group', { name: 'Photos drop zone' })
+  const drop = (files: File[]) => fireEvent.drop(zone(), { dataTransfer: { files, types: ['Files'] } })
+
+  it('uploads a dropped photo the same way as a picked one', async () => {
+    mockUploadMedia.mockResolvedValue({ ok: true, media: uploadedRow() })
+    picker()
+    const file = new File(['data'], 'langur.jpg', { type: 'image/jpeg' })
+    drop([file])
+    await screen.findByText('1/10')
+    expect(mockUploadMedia).toHaveBeenCalledWith(expect.objectContaining({ file, parentType: 'observation', parentId: 'parent-1' }))
+  })
+
+  it('invites the drop while a file is dragged over', () => {
+    picker()
+    const accepted = !fireEvent.dragOver(zone(), { dataTransfer: { types: ['Files'] } })
+    expect(accepted).toBe(true)
+    expect(zone()).toHaveTextContent('Drop photos here')
+    fireEvent.dragLeave(zone())
+    expect(zone()).not.toHaveTextContent('Drop photos here')
+  })
+
+  // Photos from an iPhone or the macOS Photos app are often HEIC.
+  it.each([
+    new File(['data'], 'IMG_0001.HEIC', { type: 'image/heic' }),
+    new File(['data'], 'IMG_0002.heic', { type: '' }),
+  ])('explains that HEIC needs exporting as JPEG ($name)', async file => {
+    picker()
+    drop([file])
+    expect(await screen.findByText("HEIC photos aren't supported yet. Export them as JPEG, then add them again.")).toBeInTheDocument()
+    expect(mockUploadMedia).not.toHaveBeenCalled()
   })
 })

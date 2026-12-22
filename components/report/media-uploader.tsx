@@ -19,7 +19,7 @@ import { type QueuedMedia } from '@/lib/types/observation'
 import { useMediaUrls } from './use-media-urls'
 import { uploadMedia } from '@/lib/utils/upload-media'
 import { useReportMediaBudget } from './report-media-budget'
-import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, isSupportedMediaType } from '@/lib/constants/media'
+import { SUPPORTED_MEDIA_TYPES, UNSUPPORTED_MEDIA_MESSAGE, HEIC_MEDIA_MESSAGE, isSupportedMediaType, isHeicFile } from '@/lib/constants/media'
 
 export interface PhotoDetails {
   time: string | null
@@ -136,6 +136,7 @@ export function MediaUploader({
   )
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
   const blobUrlsRef = useRef<Record<string, string>>({})
 
   // Resolve URLs for server media via the shared hook (cache → signed URL,
@@ -185,23 +186,18 @@ export function MediaUploader({
   }, [reportCount, budgetKey, totalMedia, uploading.size, localMediaLoaded])
   const hasCapacity = budget ? budget.ready && budget.total < budget.maxFiles : totalMedia + uploading.size < maxFiles
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files) return
+  const addFiles = async (files: File[]) => {
 
     const effectiveParentId = clientParentId || parentId
     if (!effectiveParentId) return
 
-    const supportedFiles = Array.from(files).filter(file => isSupportedMediaType(file.type))
-    if (supportedFiles.length < files.length) setError(UNSUPPORTED_MEDIA_MESSAGE)
+    const supportedFiles = files.filter(file => isSupportedMediaType(file.type))
+    if (supportedFiles.length < files.length) setError(files.some(isHeicFile) ? HEIC_MEDIA_MESSAGE : UNSUPPORTED_MEDIA_MESSAGE)
     const allowed = budget
       ? budget.reserve(budgetKey, supportedFiles.length)
       : Math.max(0, maxFiles - totalMedia - uploading.size)
     const filesToUpload = supportedFiles.slice(0, allowed).map(file => ({ file, tempId: crypto.randomUUID() }))
-    if (filesToUpload.length === 0) {
-      if (inputRef.current) inputRef.current.value = ''
-      return
-    }
+    if (filesToUpload.length === 0) return
     updateUploadingCount(filesToUpload.length)
     setUploading(prev => new Set([...prev, ...filesToUpload.map(item => item.tempId)]))
 
@@ -303,9 +299,28 @@ export function MediaUploader({
         })
       }
     }
+  }
 
-    // Reset input
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await addFiles(Array.from(e.target.files ?? []))
     if (inputRef.current) inputRef.current.value = ''
+  }
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setDragging(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+    setDragging(false)
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    void addFiles(Array.from(e.dataTransfer.files))
   }
 
   const handleDelete = async (mediaId: string) => {
@@ -488,14 +503,32 @@ export function MediaUploader({
 
       {/* Upload button */}
       {!readOnly && hasCapacity && (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 py-2"
+        <div
+          role="group"
+          aria-label="Photos drop zone"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`flex flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-4 transition-colors ${
+            dragging ? 'border-green-500 bg-green-50' : 'border-gray-300'
+          }`}
         >
-          <Camera className="w-4 h-4" />
-          {offline ? 'Add Photos (queued for upload)' : 'Add Photos'}
-        </button>
+          {dragging ? (
+            <p className="py-2.5 text-sm font-medium text-green-700">Drop photos here</p>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <Camera className="w-4 h-4" />
+                {offline ? 'Add Photos (queued for upload)' : 'Add Photos'}
+              </button>
+              <p className="hidden md:block text-xs text-gray-500">or drag photos here</p>
+            </>
+          )}
+        </div>
       )}
 
       {!readOnly && (

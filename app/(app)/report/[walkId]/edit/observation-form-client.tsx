@@ -170,6 +170,7 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   const [typing, setTyping] = useState(false)
   const isClient = useSyncExternalStore(subscribeNothing, () => true, () => false)
   const saveRetryAttemptRef = useRef(0)
+  const mountedRef = useRef(true)
   const saveRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pendingPhoto, setPendingPhoto] = useState<{ index: number; details: PhotoDetails } | null>(null)
   const pendingPhotoSighting = pendingPhoto ? sightings[pendingPhoto.index] : undefined
@@ -921,6 +922,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
 
   // Backs off so a struggling server isn't hammered; only a successful save resets it.
   const scheduleSaveRetry = () => {
+    // The unmount save may fail after the editor is gone; nothing should retry for it.
+    if (!mountedRef.current) return
+    if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
     setSaveStatus({ kind: 'failed' })
     const delay = Math.min(SAVE_RETRY_MAX_MS, SAVE_RETRY_BASE_MS * 2 ** saveRetryAttemptRef.current)
     saveRetryAttemptRef.current += 1
@@ -1001,7 +1005,9 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
   }, [autoSaveCounter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current)
       if (saveRetryTimerRef.current) clearTimeout(saveRetryTimerRef.current)
     }

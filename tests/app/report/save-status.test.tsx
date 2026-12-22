@@ -217,3 +217,14 @@ it('replaces an old error with the save status once a save gets through', async 
   typeNotes('fixed it')
   expect(await within(bar()).findByText(/^Saved \d{2}:\d{2}$/, {}, { timeout: 3000 })).toBeInTheDocument()
 })
+
+// A retry outliving the editor would later write this stale form over a newer draft.
+it('stops retrying once the editor is closed', async () => {
+  vi.mocked(saveDraft).mockResolvedValue({ error: 'Server unavailable' })
+  await openEditor()
+  typeNotes('two adults')
+  cleanup()
+  await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(1))
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 2500)) })
+  expect(saveDraft).toHaveBeenCalledTimes(1)
+})

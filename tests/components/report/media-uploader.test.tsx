@@ -212,6 +212,13 @@ describe('dropping photos', () => {
     expect(zone()).not.toHaveTextContent('Drop photos here')
   })
 
+  // A drop that missed the zone made the browser open the image and leave the unsaved form.
+  it('ignores a file dropped outside the zone', () => {
+    picker()
+    expect(fireEvent.dragOver(document.body, { dataTransfer: { types: ['Files'] } })).toBe(false)
+    expect(fireEvent.drop(document.body, { dataTransfer: { files: [], types: ['Files'] } })).toBe(false)
+  })
+
   // Photos from an iPhone or the macOS Photos app are often HEIC.
   it.each([
     new File(['data'], 'IMG_0001.HEIC', { type: 'image/heic' }),

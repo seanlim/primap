@@ -1014,19 +1014,6 @@ export function ObservationFormClient({ slot, maxMediaPerReport = DEFAULT_MAX_ME
     }
   }, [])
 
-  // A file dropped outside a photo drop zone would make the browser open it and leave the form.
-  useEffect(() => {
-    const ignoreFileDrop = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
-    }
-    window.addEventListener('dragover', ignoreFileDrop)
-    window.addEventListener('drop', ignoreFileDrop)
-    return () => {
-      window.removeEventListener('dragover', ignoreFileDrop)
-      window.removeEventListener('drop', ignoreFileDrop)
-    }
-  }, [])
-
   // --- SUBMIT ---
   const handleSubmit = () => {
     setShowSubmitDialog(true)

@@ -137,6 +137,20 @@ export function MediaUploader({
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+
+  // A file dropped beside the zone would make the browser open it and leave the page.
+  useEffect(() => {
+    if (readOnly) return
+    const ignoreFileDrop = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    window.addEventListener('dragover', ignoreFileDrop)
+    window.addEventListener('drop', ignoreFileDrop)
+    return () => {
+      window.removeEventListener('dragover', ignoreFileDrop)
+      window.removeEventListener('drop', ignoreFileDrop)
+    }
+  }, [readOnly])
   const blobUrlsRef = useRef<Record<string, string>>({})
 
   // Resolve URLs for server media via the shared hook (cache → signed URL,

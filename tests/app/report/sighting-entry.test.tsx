@@ -332,10 +332,3 @@ describe('action bar', () => {
     expect(screen.getByRole('toolbar', { name: 'Report actions' })).toBeInTheDocument()
   })
 })
-
-// A drop that missed the photo area made the browser open the image and leave the unsaved form.
-it('ignores a file dropped outside the photo area', async () => {
-  await openEditor()
-  expect(fireEvent.dragOver(document.body, { dataTransfer: { types: ['Files'] } })).toBe(false)
-  expect(fireEvent.drop(document.body, { dataTransfer: { files: [], types: ['Files'] } })).toBe(false)
-})
